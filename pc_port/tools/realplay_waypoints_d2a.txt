@@ -1,0 +1,37 @@
+# Day 2 story 0x90 -> 0xC0 (lane sw-wp42). Same grammar as realplay_waypoints.txt; run with PE_ROUTE_WAYPOINTS = this file (+ the rest of the recipe's file).
+# ---- Day 2 (lane sw-wp42): real-progression run from m0041i (story 0x90) ----
+# m0041i A80040C8 story 0x90: after the intro the script parks until Aya walks into the door-trigger polygon (x -654..-567, z 1017..1425); radius <= 10 (60 stops 4 short)
+A80040C8@90=-610,1220,8
+# m0042i A8004148 story 0x90: walk to the polygon (x -187..-14, z 1389..1759) whose signal makes the room exit to m0043i
+A8004148@90=-100,1570,10
+# m0043i A80041C8 story 0x90: hub; walk to the polygon (x -983..-779, z -2745..-1743) that exits to m0051i
+A80041C8@90=-880,-2200,15
+# m0051i A80050C8 story 0x90: walk to the polygon (x -510..-360, z -3792..-3645) that exits to m0052i (armory)
+A80050C8@90=-435,-3718,12
+# m0052i A8005148 story 0x90: walk to the counter polygon (x 226..479, z -121..29), turn north in place (raw Up), press Circle twice (field check) to start the supply-officer scene
+A8005148@90=300,-20,25$FFEF:12;0,0,5000*20;0,0,5000%40;0,0,5000*20
+# m0052i second visit (return from the A8066148 screen), the item-exchange menu is open: wait, cancel back with Cross, move Down x4 to the END tab, Circle; story 0x98 follows
+A8005148@90#2=0,0,5000%200;0,0,5000!8;0,0,5000%40;0,0,5000!8;0,0,5000%40;0,0,5000!8;0,0,5000%60;0,0,5000^6;0,0,5000%40;0,0,5000^6;0,0,5000%40;0,0,5000^6;0,0,5000%40;0,0,5000^6;0,0,5000%60;0,0,5000*8;0,0,5000%300
+# m0052i story 0x98: south exit polygon (x -147..144, z 1374..1428) back to m0051i (the #2 twin wins over the @90#2 menu entry when the story flips on the second visit)
+A8005148@98=0,1400,20
+A8005148@98#2=0,1400,20
+# m0051i story 0x98: east polygon (x 600..936, z -3279..-2190) back to m0043i
+A80050C8@98=770,-2700,20
+# m0043i story 0x98: walk to the lobby polygon (x -212..514, z 594..754) whose scene writes story 0xA4
+A80041C8@98=150,650,25
+# m0043i story 0xA4: south exit polygon (x -180..200, z -4335..-4095) to m0042i
+A80041C8@A4=10,-4200,40
+# m0042i story 0xA4: door polygon (x -650..-506, z 952..1094) to m0041i
+A8004148@A4=-578,1020,15
+# m0041i story 0xA4: walk to the polygon in front of the chief's desk (x -2196..-900, z -333..-62); its signal starts the A4 conversation (script module 8)
+A80040C8@A4=-1500,-200,30
+# m0041i story 0xB8 (after the m0047i scene): the office scene parks until the door polygon; leave through the door
+A80040C8@B8=-610,1220,8
+# m0042i story 0xB8: same polygon as at 0x90/0xA4 (exit to m0043i)
+A8004148@B8=-100,1570,10
+# m0043i story 0xB8: east polygon (x 396..612, z -2535..-2102, approached heading east) exits to m0046i (precinct)
+A80041C8@B8=0,-2300,40;504,-2320,20
+# m0046i story 0xB8: walk to the polygon (x -267..285, z -1140..-996) whose handler opens the world map (the first polygon at (-1034,870) only returns to m0043i)
+A8004348@B8=-1050,0,60;-700,-800,60;10,-1068,25
+# world map story 0xB8..0xC0: location index 9 (B8 -> room A8003448 whose scene writes story 0xC0; at 0xC0 -> A80290C8 whose script writes 0xC8)
+A8000048@B8=9,0

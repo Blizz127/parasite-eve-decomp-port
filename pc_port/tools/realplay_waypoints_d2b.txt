@@ -1,0 +1,25 @@
+# Day-2 pad-only waypoints, story 0xC0 -> 0xF0 (lane sw-wp42b). One entry per room token; grammar: pc_port/src/route_day3_pilot.h.
+# Private-build harness data; entries only emit pad buttons (PE_ROUTE_AIDS_PAD_ONLY=1). Tokens are packed room names (m0191i = A80290C8).
+# m0191i (museum entrance, steps; story 0xC8 after entry from the world map): walk west along the flooded steps (via 4400,4300) into the door-trigger polygon near (3256,4056); transfers to m0195i.
+A80290C8@C8=4400,4300,40~1200;3300,4300,10~1500
+# m0195i (museum lobby, story 0xC0): sign the notebook (counter trigger zone x -202..-37, z -712..-622: stand in it facing +z and press Cross), then pass the guard at the gate and enter polygon x1026..1409,z-282..-182 -> m0230i.
+A80292C8@C0=-120,-1000,60~1200;-120,-660,10!40~700;0,0,5000%120;700,-720,40~900;1202,-744,10~600;1200,-230,8~1200
+# m0230i (museum hall, story 0xC0): go around the bench (z 700 row) east to the door-trigger polygon x2400..2600,z200..600 -> m0239i (the polygon at x1125..1287,z1447..1772 near the start is the exit back to m0195i; avoid it).
+A8043048@C0=900,1100,60~600;1000,700,40~600;2400,700,50~900;2500,400,10~900
+# m0000i world map at story 0xD0 (after the m0239i morgue scene): index 7 = NYPD, whose room (m0037i) runs the story-0xD8 scene by itself; index 6 -> m0024i (idle, no story write), 9 -> m0192i (no story content at 0xD0, only the map-exit zone).
+A8000048@D0=7,0
+# m0046i (precinct office, story 0xDA): the Cross-check zone x-530..406,z-60..144 only runs a Baker scene (not needed). wp0 (-1030,-880) times out, wp1 (-1030,870) is inside the door polygon x-1143..-925,z746..994 and the transfer to m0043i follows (~390 f after the timeout).
+A8004348@DA=-1030,-880,60~600;-1030,870,10~1200
+# m0043i (precinct corridor), story 0xDA: signal-6 door zone x363..603,z3078..3393 -> m0047i (m0047i writes story 0xE0 and returns here).
+A80041C8@DA=300,0,100~1500;480,1700,100~1500;480,3235,10~1500
+# m0043i again at story 0xE0 (m0047i wrote 0xE0 and returned here): walk back south to the m0046i door zone x396..612,z-2535..-2102 (signal 0 -> m0046i).
+A80041C8@E0=408,1632,100~900;300,0,100~1500;500,-2318,10~1500
+# m0046i at story 0xE0: south exit walk; transfer to m0039i observed at entry+600 (mechanism not traced); the E0 scene there writes 0xE4, then the map.
+A8004348@E0=0,-1070,30~600
+# m0000i world map at story 0xE0/0xE4: after the precinct scene the only location offered is index 8 -> m0374i (writes 0xE6, then 0xE8). Entry @E0=7 is unused in the observed chain (kept harmlessly).
+A8000048@E0=7,0
+A8000048@E4=8,0
+# m0374i (gate/street scene, story 0xE8): west to door zone x-1788..-1250,z207..1150 -> m0059i (observed 423 frames after the E8 write).
+A8067248@E8=-1500,680,10~1800
+# m0059i (park, story 0xE8): floor-mesh path (pc_port live floor dump, triangles with inradius>=40, A* over triangle adjacency) from the west entry to the door zone x900..2600,z-1150..-200 (signal 0x59 -> m0060i). STOP: a scripted snake encounter starts near (717,-5346) and kills warp-default Aya (45 HP); see DAY2-WAYPOINTS-B.md.
+A80054C8@E8=-3641,-472,60~500;-3202,-1668,60~500;-2777,-2668,60~500;-2318,-2961,60~500;-2095,-3576,60~500;-1289,-4324,60~500;-288,-4639,60~500;-641,-5016,60~500;-731,-6204,60~500;-110,-6675,60~500;236,-5867,60~500;440,-5647,60~500;743,-5295,60~500;1212,-5307,60~500;2282,-4776,60~500;2267,-4045,60~500;2236,-3465,60~500;2051,-2495,60~500;1827,-1512,60~500;1754,-946,60~500;1750,-675,10~600

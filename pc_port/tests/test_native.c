@@ -33169,6 +33169,48 @@ static void test_B53H_busy_pump_never_completes_dma(void)
     PASS();
 }
 
+/* Regression for d23edd8f2: a full 64-slot GPU command ring behind an in-flight host DMA2 image transfer.
+ * The ring-full wait of the swap provider (func_80076C34) must service the host DMA2 model, otherwise the
+ * transfer never completes, the poll counter passes 0xF0000 and the timeout check resets the GPU, dropping every
+ * queued upload.  Synthetic ring entries and image data only; no disc needed. */
+static void test_GPURING_full_ring_behind_inflight_dma_drains(void)
+{
+    enum { N_QUEUED = 63, RECT_BASE = 0x80172000u, DATA_BASE = 0x80174000u };
+    uint32_t i;
+    TEST("GPURING_full_ring_behind_inflight_dma_drains");
+    ResetTestState();
+    B54KR_SeedGpuStatic();
+    ASSERT(B53E_SeedBusyDma() && PE_GPU_DMA2Pending(), "in-flight host DMA2 image transfer was not seeded");
+    /* 63 queued uploads behind it: the ring (64 slots, one kept empty) is now full. */
+    for (i = 0; i < N_QUEUED; i++) {
+        uint32_t rect = RECT_BASE + i * 8u, data = DATA_BASE + i * 0x40u, k;
+        PE_StoreU32(rect, (300u + i / 8u) << 16 | (16u * (i % 8u) + 32u));  /* x = 32 + 16*(i%8), y = 300 + i/8 */
+        PE_StoreU32(rect + 4u, 0x00010010u);                               /* 16 x 1 pixels */
+        for (k = 0; k < 8u; k++) PE_StoreU32(data + k * 4u, (0x1000u + i) | ((0x1000u + i) << 16));
+        ASSERT(func_80076C34(0x80076664u, rect, 8, data) == (int32_t)(i + 1u), "setup upload was not queued");
+    }
+    ASSERT(PE_LoadU32(0x80095874u) == 63u && PE_LoadU32(0x80095878u) == 0u && PE_GPU_DMA2Pending(),
+           "ring is not full behind the in-flight DMA");
+    {   /* one more request: enters the ring-full wait */
+        uint32_t rect = RECT_BASE + 0x800u, data = DATA_BASE + 0x2800u, k;
+        int32_t r;
+        PE_StoreU32(rect, (400u << 16) | 32u);
+        PE_StoreU32(rect + 4u, 0x00010010u);
+        for (k = 0; k < 8u; k++) PE_StoreU32(data + k * 4u, 0x7777u | (0x7777u << 16));
+        r = func_80076C34(0x80076664u, rect, 8, data);
+        ASSERT(r != -1, "ring-full wait hit the GPU timeout (false timeout, GPU reset)");
+        ASSERT(!PE_Port_ShouldStop(), "ring-full wait stopped the port");
+        ASSERT(r >= 0, "swap request did not complete (negative result)");
+    }
+    ASSERT(func_80074DC0(0) == 0 && !PE_GPU_DMA2Pending() && !PE_Port_ShouldStop(), "DrawSync did not drain the queue");
+    ASSERT(PE_LoadU32(0x80095874u) == PE_LoadU32(0x80095878u), "queued uploads were not all consumed");
+    for (i = 0; i < N_QUEUED; i++)
+        ASSERT(B54KR_PixelIs(32u + 16u * (i % 8u), 300u + i / 8u, (uint16_t)(0x1000u + i)),
+               "a queued upload was dropped or misplaced");
+    ASSERT(B54KR_PixelIs(32u, 400u, 0x7777u), "the swap request's own upload is missing");
+    PASS();
+}
+
 static void test_B53H_dispatcher_busy_integration(void)
 {
     PeGpuState before;
@@ -42150,6 +42192,7 @@ int main(void)
     test_B54KS_drawsync_idle_and_poll_mode();
     test_B54KS_drawsync_completes_direct_dma();
     test_B54KS_drawsync_drains_queued_dma();
+    test_GPURING_full_ring_behind_inflight_dma_drains();
     test_B54KS_drawsync_no_progress_is_named_cut();
     test_B54KT_80190660_two_images_packets_and_boundary();
     test_B54KT_80190660_nonzero_toggle_selects_environment0();
