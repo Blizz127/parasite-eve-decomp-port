@@ -87,6 +87,7 @@ int chk_kick(void) { return (int)callee("KICK", 0, 0, 0, 0, 0); }
 void pe_plat_gpu_swap_inline_record(pe_addr_t w, const uint32_t p[2], uint32_t x) { (void)w; (void)p; (void)x; }
 int pe_plat_gpu_swap_inline_issue(pe_addr_t w, uint32_t a, uint32_t b, uint32_t x) { (void)w; (void)a; (void)b; (void)x; fail = 1; return 0; }
 int PE_Port_EscapeArmed(void) { return 0; }
+int pe_plat_gpu_host_wait_tick(void) { return 0; }   /* host hook (pe_plat/gpu_host.h): no host DMA in the vectors */
 unsigned PE_Port_StopEpoch(void) { return 0; }
 int PE_Port_ShouldStop(void) { return fail; }   /* a failed case ends every wait */
 void PE_Port_RequestStop(PEPortStopReason reason) { (void)reason; fail = 1; }

@@ -40,6 +40,7 @@
 #include "pe_plat/gpu_timeout.h"
 #include "pe_plat/gpu_swap.h"
 #include "pe_plat/gpu_regs.h"
+#include "pe_plat/gpu_host.h"
 
 #define W_Q        0x80095874u
 #define W_R        0x80095878u
@@ -99,6 +100,19 @@ static int32_t swap_core(pe_addr_t worker, pe_addr_t argument, int32_t copy_byte
         if (func_80077404() != 0) return -1;
         (void)func_80076EE4();
         if (PE_Port_ShouldStop()) return 0;
+        /* Host-only (not in the vectors): the pump returns at once while the DMA2 channel is busy, and in the
+         * host model a DMA2 transfer only completes when a wait pass services it (pe_plat/gpu_host.h).  Without
+         * this pass a full ring behind an in-flight image DMA is never drained, the poll counter passes 0xF0000
+         * and the timeout check resets the GPU, dropping every queued upload. */
+        {
+            int t = pe_plat_gpu_host_wait_tick();
+            if (t < 0) return 0;
+            if (t > 0) {
+                PE_GuestHook_Refuse("func_80077404_wait_cut", "func_80076C34", 0x80077404u, 0, 0, 0, 0, 0,
+                                    "GPU ring-full wait cannot make progress");
+                return 0;
+            }
+        }
     }
     mask = func_80073E10(0);
     PE_StoreU32(W_MASKSAVE, mask);
