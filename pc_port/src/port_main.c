@@ -460,6 +460,7 @@ static uint16_t RoutePadSource(void)
                  g_frame - g_hand_over_frame >= g_script_pad[i].frame; i++)
                 m = g_script_pad[i].mask;
             m = RouteDay3Pilot(m);
+            m = RoutePadOnlyFightAfterHandOver(m);   /* PE_PADONLY_FIGHT=any only */
             /* PE_ROUTE_AIDS_PAD_ONLY=1 only: the same PE_ROUTE_PLAY_MOVIES
              * guard as the route pad below (a held script button would skip
              * the movie).  The player's raw pad is never masked. */
