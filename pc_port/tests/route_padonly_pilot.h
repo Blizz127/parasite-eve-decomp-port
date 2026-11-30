@@ -86,6 +86,18 @@ static int g_po_p2_heal_hp = 34;
  * reaches ~320 and the shot pins Aya ~50 frames).  PE_PADONLY_M34_FLIPFAR=<d> (opt-in; 0 = off): the racetrack direction
  * rule described at its use. */
 static int g_po_m34_safefire = 0, g_po_m34_flipfar = 0;
+/* PE_PADONLY_M34_SHOOT (sw-m34pilot 2026-11-30; default ON, =0 restores the earlier fire gate byte-for-byte): the v3 gate needed the
+ * tail's shot-rule distance td <= v3_fire_d (1040) AND a post-attack window or the head >= fire_root; with the head circling at ~950
+ * and the tail ~1600 away the gate never opened (Aya fired 0 times in P1).  SHOOT fires whenever the ATB is full, no wave is in flight,
+ * no head attack sequence runs, the tail lives, td <= PE_PADONLY_M34_SHOOT_D (default 1040; the game's own hit chance is 100% to 1071,
+ * 80% to 1285, 50% to 1607) and the body root is >= PE_PADONLY_M34_SHOOT_H (default 500) away; it uses the game's own target list
+ * (Cross opens it, the selection is walked onto the tail, Cross commits). */
+static int g_po_m34_shoot = 1, g_po_m34_shoot_d = 1040, g_po_m34_shoot_h = 500;
+/* PE_PADONLY_M34_SHOOT_APPR=<w> (default 4, 0 = off): while the ATB is full and no head attack runs, the movement score also pays w per
+ * unit of the predicted position's distance to the tail's shot point beyond 1000 (the first SHOOT run, D=1700, fired 24 rounds from
+ * far and dealt 47 of the 80 HP: measured over S2/S4/S5 a hit with the tail point beyond ~1077 does 2 damage, one inside ~1067 does 9, so
+ * she has to close in, not stand off; the tail drifts ~40 units during the ~40 frames from the command to the shot). */
+static int g_po_m34_shoot_appr = 4, g_po_m34_shoot_appr_h = 900;   /* PE_PADONLY_M34_SHOOT_APPR_H: no approach pull within this of the body root (S6/S7 closed on the head and died cornered) */
 
 static void PoReadEnv(void)
 {
@@ -137,6 +149,12 @@ static void PoReadEnv(void)
         g_po_m34_safefire = atoi(e);
         fprintf(stderr, "[PADONLY] knobs m34v3 safefire=%d\n", g_po_m34_safefire);
     }
+    if ((e = getenv("PE_PADONLY_M34_SHOOT")) != NULL && e[0] == '0') g_po_m34_shoot = 0;
+    if ((e = getenv("PE_PADONLY_M34_SHOOT_D")) != NULL && atoi(e) > 0) g_po_m34_shoot_d = atoi(e);
+    if ((e = getenv("PE_PADONLY_M34_SHOOT_H")) != NULL && atoi(e) > 0) g_po_m34_shoot_h = atoi(e);
+    if ((e = getenv("PE_PADONLY_M34_SHOOT_APPR")) != NULL && atoi(e) >= 0) g_po_m34_shoot_appr = atoi(e);
+    if ((e = getenv("PE_PADONLY_M34_SHOOT_APPR_H")) != NULL && atoi(e) >= 0) g_po_m34_shoot_appr_h = atoi(e);
+    if (g_po_m34_shoot) fprintf(stderr, "[PADONLY] knobs m34v3 shoot=1 shoot_d=%d shoot_h=%d appr=%d appr_h=%d\n", g_po_m34_shoot_d, g_po_m34_shoot_h, g_po_m34_shoot_appr, g_po_m34_shoot_appr_h);
     if ((e = getenv("PE_PADONLY_M34_FLIPFAR")) != NULL && atoi(e) > 0) {
         g_po_m34_flipfar = atoi(e);
         fprintf(stderr, "[PADONLY] knobs m34v3 flipfar=%d\n", g_po_m34_flipfar);
@@ -840,7 +858,13 @@ static uint16_t PoM34v3(uint16_t base)
                     g_frame - last_wave_f);
             return 0xEFFFu;
         }
-        if (tail && td <= g_po_m34_v3_fire_d && (hp > g_po_m34_heal_hp || pe < 60u) && !fire_on &&
+        if (g_po_m34_shoot && tail && td <= g_po_m34_shoot_d && hd >= g_po_m34_shoot_h && (hp > g_po_m34_heal_hp || pe < 60u) && !fire_on) {
+            pe_addr_t gun = PE_LoadU32(rec + 0x68u);
+            fire_on = 1; fire_start = g_frame; fire_tries = 0; last_sel = -1;
+            fprintf(stderr, "[PADONLY] m34v3 SHOOT f=%d hp=%d td=%d hd=%d aya=%d,%d tailhp=%d loaded=%u ammo=%u\n", g_frame, hp, td, hd, ax, az,
+                    tailhp, gun ? (PE_LoadU32(gun + 12u) & 0x3FFu) : 0u, PE_LoadU16(0x800A1E6Eu));
+        } else
+        if (!g_po_m34_shoot && tail && td <= g_po_m34_v3_fire_d && (hp > g_po_m34_heal_hp || pe < 60u) && !fire_on &&
             (g_po_m34_safefire > 0   /* PE_PADONLY_M34_SAFEFIRE: the window follows a real strike, and never with the root this close */
                  ? (g_frame - h_strike_end_real <= 70 || hd >= g_po_m34_fire_root) && hd >= g_po_m34_safefire
                  : (g_frame - h_strike_end <= 70 || hd >= g_po_m34_fire_root))) {   /* fire_root default 1000 */
@@ -909,6 +933,10 @@ static uint16_t PoM34v3(uint16_t base)
                         - (hd8 < 500 ? 8LL * (500 - hd8) : 0) - (hd8 < g_po_m34_keep ? 2LL * (g_po_m34_keep - hd8) : 0);
                     if (h_threat && hd8 < g_po_m34_keep) s -= 3LL * (g_po_m34_keep - hd8);   /* an attack is coming: distance first */
                     if (wfl) s += (long long)g_po_m34_wflee * (hd8 < 1800 ? hd8 : 1800);   /* PE_PADONLY_M34_WFLEE: run from a wave windup */
+                }
+                if (g_po_m34_shoot && g_po_m34_shoot_appr > 0 && tail && atb >= 9000u && !h_threat && hd8 >= g_po_m34_shoot_appr_h) {   /* close in on the tail for a 9-damage shot */
+                    int tdp = PoIsqrt((long long)(tpx - px) * (tpx - px) + (long long)(tpz - pz) * (tpz - pz));
+                    if (tdp > 1000) s -= (long long)g_po_m34_shoot_appr * (tdp - 1000);
                 }
                 if (hit_k) s -= 1000000LL - 10000LL * hit_k;
             }
