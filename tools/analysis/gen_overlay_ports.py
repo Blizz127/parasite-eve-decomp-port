@@ -65,6 +65,23 @@ def nonmatching_leaves() -> dict[str, dict[str, tuple[int, int]]]:
     return out
 
 
+def duplicate_sources() -> list[tuple[str, str]]:
+    """(ovl, name) of every leaf that is both a YAML `c` leaf and a NON_MATCHING
+    manifest entry: two C sources, the matched one wins (leaf_src, parse_overlay).
+    Reported by main() so the stale manifest entries get retired."""
+    out = []
+    for ovl, ents in sorted(nonmatching_leaves().items()):
+        cfg = OVL_CONFIG_DIR / f"{ovl}.yaml"
+        if not cfg.exists():
+            continue
+        text = cfg.read_text(encoding="utf-8")
+        for off, kind, name in ((int(m.group(1), 16), m.group(2), m.group(3))
+                                for m in SPAN_RE.finditer(text)):
+            if kind == "c" and name in ents:
+                out.append((ovl, name))
+    return out
+
+
 def leaf_src(ovl: str, name: str) -> Path:
     """Source of an overlay leaf: the matched C, or the NON_MATCHING C."""
     p = OVL_SRC_DIR / ovl / f"{name}.c"
@@ -106,7 +123,11 @@ def parse_overlay(ovl: str) -> dict:
                         "words": (end - off) // 4}
     for name, (off, size) in nonmatching_leaves().get(ovl, {}).items():
         if name in leaves:
-            raise SystemExit(f"gen_overlay_ports: {ovl}/{name} is both a YAML c leaf and NON_MATCHING")
+            # A leaf that later matched byte-exactly (YAML `c`) supersedes its
+            # NON_MATCHING manifest entry (leaf_src already prefers the matched
+            # C).  Raising here used to make all_windows()/room_ids() drop the
+            # WHOLE overlay silently (room_m0273i/func_80192838, batch 48).
+            continue
         leaves[name] = {"name": name, "file_offset": off, "file_size": size,
                         "vram": vram + off, "words": size // 4, "nonmatching": True}
     return {"id": ovl, "vram": vram, "end": vram + offsets[-1], "leaves": leaves}
@@ -117,10 +138,11 @@ def all_windows() -> list[tuple[str, int, int]]:
     for path in sorted(OVL_CONFIG_DIR.glob("*.yaml")):
         if path.name == "manifest.yaml":
             continue
-        try:
-            o = parse_overlay(path.stem)
-        except SystemExit:
-            continue
+        if not VRAM_RE.search(path.read_text(encoding="utf-8")):
+            continue                      # not an overlay config (e.g. nonmatching.yaml)
+        # A malformed overlay must stop the run: swallowing the error used to
+        # drop the overlay's windows and every registry row with it.
+        o = parse_overlay(path.stem)
         wins.append((o["id"], o["vram"], o["end"]))
     return wins
 
@@ -656,6 +678,35 @@ def run_rooms(args, windows) -> tuple[int, int, dict, dict]:
 
 # ── guest-code dispatch registry (step 3) ────────────────────────────────
 DISPATCH_DIR = OUT_ROOT / "_dispatch"
+TABLE_RE = re.compile(r"static const PeGuestCodeEntry (\w+)_e\[\]")
+ROW_RE = re.compile(r"^\s*\{(0x[0-9A-Fa-f]{8})u,\s*(0x[0-9A-Fa-f]+)u,")
+
+
+def registry_rows(text: str) -> dict[tuple[str, str], str]:
+    """{(table, vma): size} of every thunk row of a registry text.  Rows are
+    keyed per table (rooms reuse the same arena addresses)."""
+    rows: dict[tuple[str, str], str] = {}
+    table = ""
+    for line in text.splitlines():
+        t = TABLE_RE.search(line)
+        if t:
+            table = t.group(1)
+            continue
+        m = ROW_RE.match(line)
+        if m and table:
+            rows[(table, m.group(1))] = m.group(2)
+    return rows
+
+
+def row_loss(old: str, new: str) -> tuple[list, list]:
+    """(removed, resized) rows between two registry texts.  A regen after a
+    leaf becomes matched may only add rows or keep them: a removed or resized
+    row means the generator lost a function (batch-48 room_m0273i)."""
+    o, n = registry_rows(old), registry_rows(new)
+    return (sorted(k for k in o if k not in n),
+            sorted(k for k in o if k in n and n[k] != o[k]))
+
+
 INT_TYPE_WORDS = {"int", "char", "short", "long", "unsigned", "signed", "pe_addr_t",
                   "uint32_t", "int32_t", "uint16_t", "int16_t", "uint8_t", "int8_t",
                   "uintptr_t", "size_t", "u32", "s32", "u16", "s16", "u8", "s8",
@@ -1089,6 +1140,15 @@ def build_dispatch(args) -> tuple[int, list[str]]:
         ok = target.exists() and target.read_text(encoding="utf-8") == text
         return (0 if ok else 1), dropped
     target.parent.mkdir(parents=True, exist_ok=True)
+    if target.exists() and not getattr(args, "allow_row_loss", False):
+        removed, resized = row_loss(target.read_text(encoding="utf-8"), text)
+        if removed or resized:
+            raise SystemExit(
+                f"gen_overlay_ports: ROW-LOSS GUARD: the regenerated registry loses "
+                f"{len(removed)} row(s) and resizes {len(resized)} versus the committed "
+                f"one (first removed: {removed[:5]}, resized: {resized[:5]}); a newly "
+                f"matched leaf must keep every row.  Fix the generator/config, or pass "
+                f"--allow-row-loss when a removal is intended.")
     if not target.exists() or target.read_text(encoding="utf-8") != text:
         target.write_text(text, encoding="utf-8")
     return sum(len(t["entries"]) for t in tables), dropped
@@ -1104,8 +1164,13 @@ def main() -> int:
     ap.add_argument("--verbose", action="store_true")
     ap.add_argument("--verify", action="store_true")
     ap.add_argument("--no-compile-check", action="store_true")
+    ap.add_argument("--allow-row-loss", action="store_true",
+                    help="write a registry that drops/resizes rows of the committed one")
     args = ap.parse_args()
     ids = args.overlay or SUBSYSTEM_OVERLAYS
+    for ov, nm in duplicate_sources():
+        print(f"gen_overlay_ports: NOTE {ov}/{nm}: matched C supersedes its NON_MATCHING "
+              f"manifest entry (retire the stale nonmatching.yaml rows)", file=sys.stderr)
     windows = all_windows()
     total_drift = 0
     if not args.overlay or args.rooms:

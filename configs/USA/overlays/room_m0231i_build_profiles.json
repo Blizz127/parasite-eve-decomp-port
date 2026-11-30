@@ -23,6 +23,9 @@
       "func_801903D0",
       "func_80190DCC",
       "func_801918E4"
+    ],
+    "room_m0231i_dispatch_8018F1F8_8018F210": [
+      "func_80193650"
     ]
   },
   "local_profiles": {
@@ -68,6 +71,17 @@
       "environment": {
         "MASPSX_THREE_WORD_SYMBOL_STORE": "1",
         "MASPSX_DISPATCH_FOLD": "jtbl_8018F164"
+      }
+    },
+    "room_m0231i_dispatch_8018F1F8_8018F210": {
+      "toolchain": "era",
+      "flags": [
+        "-O2",
+        "-G0"
+      ],
+      "environment": {
+        "MASPSX_THREE_WORD_SYMBOL_STORE": "1",
+        "MASPSX_DISPATCH_FOLD": "jtbl_8018F1F8,jtbl_8018F210"
       }
     }
   }
