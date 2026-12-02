@@ -82,6 +82,11 @@ if not defined DISC (
 if not defined DISC goto :nodisc
 if not exist "%DISC%" goto :nodisc
 if not defined PE_DEV_MENU set "PE_DEV_MENU=__DEV_MENU__"
+rem RecompLauncher sets RECOMPLAUNCHER_DATA: the memory card and the settings files
+rem go there (a PE_MEMCARD1 / PE_CONTROLS_CONFIG / PE_ENH_CONFIG you set still wins).
+if defined RECOMPLAUNCHER_DATA if not defined PE_MEMCARD1 set "PE_MEMCARD1=%RECOMPLAUNCHER_DATA%\memcard1.mcd"
+if defined RECOMPLAUNCHER_DATA if not defined PE_CONTROLS_CONFIG set "PE_CONTROLS_CONFIG=%RECOMPLAUNCHER_DATA%\controls.conf"
+if defined RECOMPLAUNCHER_DATA if not defined PE_ENH_CONFIG set "PE_ENH_CONFIG=%RECOMPLAUNCHER_DATA%\enhancements.conf"
 "%HERE%bin\parasite-eve-port.exe" --windowed --scale __SCALE__ --window-title "Parasite Eve" --disc-image "%DISC%" %*
 exit /b %ERRORLEVEL%
 :nodisc

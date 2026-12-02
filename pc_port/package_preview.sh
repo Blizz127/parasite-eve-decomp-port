@@ -109,6 +109,13 @@ if [[ -n "${PE_DISC2:-}" ]]; then
     [[ -f "$DISC2" ]] || { echo "ERROR: disc 2 image not found: $DISC2" >&2; exit 1; }
     DISC2_ARGS=(--disc2-image "$DISC2")
 fi
+# RecompLauncher sets RECOMPLAUNCHER_DATA: the memory card and the settings files
+# go there (a PE_MEMCARD1 / PE_CONTROLS_CONFIG / PE_ENH_CONFIG you set still wins).
+if [[ -n "${RECOMPLAUNCHER_DATA:-}" ]]; then
+    export PE_MEMCARD1="${PE_MEMCARD1:-$RECOMPLAUNCHER_DATA/memcard1.mcd}"
+    export PE_CONTROLS_CONFIG="${PE_CONTROLS_CONFIG:-$RECOMPLAUNCHER_DATA/controls.conf}"
+    export PE_ENH_CONFIG="${PE_ENH_CONFIG:-$RECOMPLAUNCHER_DATA/enhancements.conf}"
+fi
 cd "$HERE"
 SKIP=()
 [[ "${PE_SKIP_MOVIE:-__DEFAULT_SKIP__}" == 1 ]] && SKIP=(--skip-movie)
