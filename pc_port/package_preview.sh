@@ -71,9 +71,12 @@ cat > "$STAGE/parasite-eve-preview" <<'LAUNCHER'
 # Extra args are passed to the binary (e.g. --scale 4).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ $# -lt 1 || "$1" == "-h" || "$1" == "--help" ]]; then
+# Without a disc argument (none, or only --options), $PE_DISC names the disc.
+if [[ -n "${PE_DISC:-}" && ( $# -lt 1 || ( "$1" == --* && "$1" != --help ) ) ]]; then
+    set -- "$PE_DISC" "$@"
+elif [[ $# -lt 1 || "$1" == "-h" || "$1" == "--help" ]]; then
     echo "usage: $0 \"/path/to/Parasite Eve (USA) (Disc 1).bin\" [extra args]" >&2
-    echo "       see README-PREVIEW.txt for controls" >&2
+    echo "       or set \$PE_DISC to it; see README-PREVIEW.txt for controls" >&2
     exit 2
 fi
 DISC="$1"; shift
