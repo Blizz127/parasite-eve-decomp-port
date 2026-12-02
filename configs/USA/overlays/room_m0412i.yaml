@@ -35,6 +35,7 @@ segments:
       # header switch jump tables: MASPSX_DISPATCH_FOLD pool
       - [0x5C, rodata]
       - [0x234, asm]
+      - [0x244, c, func_8018F22C]
       - [0x24C, c, func_8018F234]
       - [0x278, c, func_8018F260]
       - [0x2A4, c, func_8018F28C]

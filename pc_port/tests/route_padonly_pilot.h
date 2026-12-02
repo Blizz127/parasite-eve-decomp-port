@@ -53,6 +53,17 @@ static int g_po_fight_keep;                     /* PE_PADONLY_FIGHT=keep: keep-r
 static int g_po_near = 400, g_po_far = 700;     /* keep-range band, world units (PE_PADONLY_NEAR / PE_PADONLY_FAR) */
 static unsigned g_po_heal_pe = 60u;             /* PE needed to start an in-fight PE heal (PE_PADONLY_HEAL_PE) */
 static struct { int on, start, last; } g_po_bh; /* in-fight heal of the keep-range policy */
+/* PE_PADONLY_FIGHT=any (sw-battle 2026-11-30; default OFF = every path above byte-identical): the generic field-battle policy a player
+ * would use, applied in every room while a battle is active (D_8009D1A0 & 2), except the M34 arena which has its own policy.  Pad only.
+ * Knobs (read only when FIGHT=any): PE_PADONLY_ANY_HEAL_PCT (default 55: heal at or below this % of max HP with a full ATB and PE
+ * >= PE_PADONLY_HEAL_PE), PE_PADONLY_ANY_NEAR (kite away when the nearest enemy is closer, default 700),
+ * PE_PADONLY_ANY_SAFE (do not start a shot with an enemy closer than this: the shot pins Aya ~60-90 frames, default 700; after
+ * PE_PADONLY_ANY_PATIENCE frames of full ATB without a safe gap she fires anyway, default 300), PE_PADONLY_ANY_FIRE_D
+ * (close in to fire from at most this distance to the target, default 1000). */
+static int g_po_fight_any, g_po_any_heal_pct = 55, g_po_any_near = 700, g_po_any_fire_d = 1000, g_po_any_safe = 700, g_po_any_patience = 300;
+static int g_po_any_perow;                /* PE_PADONLY_ANY_PEROW=<r> (default 0 = off): with the magazine empty and no reserve, cast the PE at list row r (0 = Heal) at the lowest-HP enemy */
+static int g_po_bh_row;                   /* row the in-fight PE walk (PoBattleHeal, case 8) goes to; 0 = Heal, the original behaviour */
+static unsigned g_po_any_story = 0x80u;   /* PE_PADONLY_ANY_STORY (hex): the policy runs only from this story value on; Day 1 keeps its own pilots (m0027i sewer) */
 /* M34 alligator arena (A8003248) policy, pad only (PE_PADONLY_M34=shim keeps RouteM34Shim, which relies on the HP lock) */
 static int g_po_m34 = 1;
 static int g_po_m34_flee = 1000;     /* with HP low and no heal yet, keep at least this far from the head */
@@ -86,6 +97,18 @@ static int g_po_p2_heal_hp = 34;
  * reaches ~320 and the shot pins Aya ~50 frames).  PE_PADONLY_M34_FLIPFAR=<d> (opt-in; 0 = off): the racetrack direction
  * rule described at its use. */
 static int g_po_m34_safefire = 0, g_po_m34_flipfar = 0;
+/* PE_PADONLY_M34_SHOOT (sw-m34pilot 2026-11-30; default ON, =0 restores the earlier fire gate byte-for-byte): the v3 gate needed the
+ * tail's shot-rule distance td <= v3_fire_d (1040) AND a post-attack window or the head >= fire_root; with the head circling at ~950
+ * and the tail ~1600 away the gate never opened (Aya fired 0 times in P1).  SHOOT fires whenever the ATB is full, no wave is in flight,
+ * no head attack sequence runs, the tail lives, td <= PE_PADONLY_M34_SHOOT_D (default 1040; the game's own hit chance is 100% to 1071,
+ * 80% to 1285, 50% to 1607) and the body root is >= PE_PADONLY_M34_SHOOT_H (default 500) away; it uses the game's own target list
+ * (Cross opens it, the selection is walked onto the tail, Cross commits). */
+static int g_po_m34_shoot = 1, g_po_m34_shoot_d = 1040, g_po_m34_shoot_h = 500;
+/* PE_PADONLY_M34_SHOOT_APPR=<w> (default 4, 0 = off): while the ATB is full and no head attack runs, the movement score also pays w per
+ * unit of the predicted position's distance to the tail's shot point beyond 1000 (the first SHOOT run, D=1700, fired 24 rounds from
+ * far and dealt 47 of the 80 HP: measured over S2/S4/S5 a hit with the tail point beyond ~1077 does 2 damage, one inside ~1067 does 9, so
+ * she has to close in, not stand off; the tail drifts ~40 units during the ~40 frames from the command to the shot). */
+static int g_po_m34_shoot_appr = 4, g_po_m34_shoot_appr_h = 900;   /* PE_PADONLY_M34_SHOOT_APPR_H: no approach pull within this of the body root (S6/S7 closed on the head and died cornered) */
 
 static void PoReadEnv(void)
 {
@@ -95,6 +118,17 @@ static void PoReadEnv(void)
     if ((e = getenv("PE_PADONLY_FHEAL")) != NULL && e[0] == '0') g_po_fh_enabled = 0;
     if ((e = getenv("PE_PADONLY_FHEAL_STORY")) != NULL) g_po_fh_story = (unsigned)strtoul(e, NULL, 16);
     if ((e = getenv("PE_PADONLY_FIGHT")) != NULL && !strcmp(e, "keep")) g_po_fight_keep = 1;
+    if ((e = getenv("PE_PADONLY_FIGHT")) != NULL && !strcmp(e, "any")) {   /* printed only when set: knob-off logs stay byte-identical */
+        g_po_fight_any = 1;
+        if ((e = getenv("PE_PADONLY_ANY_HEAL_PCT")) != NULL && atoi(e) > 0) g_po_any_heal_pct = atoi(e);
+        if ((e = getenv("PE_PADONLY_ANY_STORY")) != NULL) g_po_any_story = (unsigned)strtoul(e, NULL, 16);
+        if ((e = getenv("PE_PADONLY_ANY_PEROW")) != NULL && atoi(e) > 0) { g_po_any_perow = atoi(e); fprintf(stderr, "[PADONLY] knobs fight=any perow=%d\n", g_po_any_perow); }
+        if ((e = getenv("PE_PADONLY_ANY_SAFE")) != NULL && atoi(e) >= 0) g_po_any_safe = atoi(e);
+        if ((e = getenv("PE_PADONLY_ANY_PATIENCE")) != NULL && atoi(e) >= 0) g_po_any_patience = atoi(e);
+        if ((e = getenv("PE_PADONLY_ANY_NEAR")) != NULL && atoi(e) > 0) g_po_any_near = atoi(e);
+        if ((e = getenv("PE_PADONLY_ANY_FIRE_D")) != NULL && atoi(e) > 0) g_po_any_fire_d = atoi(e);
+        fprintf(stderr, "[PADONLY] knobs fight=any story>=%X heal_pct=%d near=%d fire_d=%d safe=%d patience=%d\n", g_po_any_story, g_po_any_heal_pct, g_po_any_near, g_po_any_fire_d, g_po_any_safe, g_po_any_patience);
+    }
     if ((e = getenv("PE_PADONLY_NEAR")) != NULL && atoi(e) > 0) g_po_near = atoi(e);
     if ((e = getenv("PE_PADONLY_FAR")) != NULL && atoi(e) > 0) g_po_far = atoi(e);
     if ((e = getenv("PE_PADONLY_HEAL_HP")) != NULL && atoi(e) > 0) g_po_heal_hp = (unsigned)atoi(e);
@@ -137,6 +171,12 @@ static void PoReadEnv(void)
         g_po_m34_safefire = atoi(e);
         fprintf(stderr, "[PADONLY] knobs m34v3 safefire=%d\n", g_po_m34_safefire);
     }
+    if ((e = getenv("PE_PADONLY_M34_SHOOT")) != NULL && e[0] == '0') g_po_m34_shoot = 0;
+    if ((e = getenv("PE_PADONLY_M34_SHOOT_D")) != NULL && atoi(e) > 0) g_po_m34_shoot_d = atoi(e);
+    if ((e = getenv("PE_PADONLY_M34_SHOOT_H")) != NULL && atoi(e) > 0) g_po_m34_shoot_h = atoi(e);
+    if ((e = getenv("PE_PADONLY_M34_SHOOT_APPR")) != NULL && atoi(e) >= 0) g_po_m34_shoot_appr = atoi(e);
+    if ((e = getenv("PE_PADONLY_M34_SHOOT_APPR_H")) != NULL && atoi(e) >= 0) g_po_m34_shoot_appr_h = atoi(e);
+    if (g_po_m34_shoot) fprintf(stderr, "[PADONLY] knobs m34v3 shoot=1 shoot_d=%d shoot_h=%d appr=%d appr_h=%d\n", g_po_m34_shoot_d, g_po_m34_shoot_h, g_po_m34_shoot_appr, g_po_m34_shoot_appr_h);
     if ((e = getenv("PE_PADONLY_M34_FLIPFAR")) != NULL && atoi(e) > 0) {
         g_po_m34_flipfar = atoi(e);
         fprintf(stderr, "[PADONLY] knobs m34v3 flipfar=%d\n", g_po_m34_flipfar);
@@ -320,7 +360,10 @@ static uint16_t PoBattleHeal(int hp, unsigned pe)
     if (g_frame % 16 != 3) return 0xFFFFu;
     switch (id) {
     case 0u:  m = row < 1u ? 0xFFBFu : row > 1u ? 0xFFEFu : 0xBFFFu; break;
-    case 8u:  m = row > 0u ? 0xFFEFu : col > 0u ? 0xFF7Fu : 0xBFFFu; break;
+    case 8u:
+        if (g_po_bh_row > 0) m = (int)row < g_po_bh_row ? 0xFFBFu : (int)row > g_po_bh_row ? 0xFFEFu : col > 0u ? 0xFF7Fu : 0xBFFFu;   /* attack PE (opt-in) */
+        else m = row > 0u ? 0xFFEFu : col > 0u ? 0xFF7Fu : 0xBFFFu;
+        break;
     case 41u: m = col > 0u ? 0xFF7Fu : 0xBFFFu; break;
     default:  m = 0xDFFFu; break;
     }
@@ -329,6 +372,7 @@ static uint16_t PoBattleHeal(int hp, unsigned pe)
     return m;
 }
 
+static int PoIsqrt(long long v);
 static uint16_t PoFight(uint16_t base)
 {
     pe_addr_t aya = PE_LoadU32(0x8009D254u), rec = PE_LoadU32(0x8009D278u), best = 0;
@@ -371,15 +415,141 @@ static uint16_t PoFight(uint16_t base)
     return mask;
 }
 
+/* PE_PADONLY_FIGHT=any policy.  Mode 0 (free): heal with PE when HP is low and the ATB is full; with a full ATB close in on the
+ * lowest-HP enemy until it is within fire_d, then Cross (opens the game's target list); with the ATB filling, keep moving away from
+ * the nearest enemy while it is closer than near.  Mode 1 (target list): walk the selection (0x8009CE44, an index into the actor
+ * table) onto the lowest-HP living enemy, cycling the four directions like the M34 shim, then Cross; after 6 failed walks just
+ * Cross (default target).  The magazine needs no special case: the same Cross sequence reloads when it is empty. */
+/* Kite step for the any policy: away from the nearest enemy, blended with a pull towards the middle of the arena (the bounding box of
+ * every position seen this fight, Aya's and the enemies') so she is not pinned into a wall (A5: cornered at the east wall, died). */
+static uint16_t PoAnyKite(int ax, int az, int nx, int nz, int bx0, int bx1, int bz0, int bz1)
+{
+    int vx = ax - nx, vz = az - nz, len = PoIsqrt((long long)vx * vx + (long long)vz * vz);
+    int cx = (bx0 + bx1) / 2, cz = (bz0 + bz1) / 2, mx = ax - bx0 < bx1 - ax ? ax - bx0 : bx1 - ax, mz = az - bz0 < bz1 - az ? az - bz0 : bz1 - az;
+    int edge = mx < mz ? mx : mz, pull = edge < 500 ? 3 : edge < 900 ? 1 : 0;
+    if (len < 1) { vx = 1; vz = 0; len = 1; }
+    vx = vx * 1000 / len + pull * (cx - ax) / 4; vz = vz * 1000 / len + pull * (cz - az) / 4;
+    return RouteM34ShimMove(ax, az, vx, vz, 0);
+}
+
+static uint16_t PoFightAny(uint16_t base)
+{
+    pe_addr_t aya = PE_LoadU32(0x8009D254u), rec = PE_LoadU32(0x8009D278u), near_p = 0, low_p = 0;
+    unsigned mode = PE_LoadU32(0x8009D28Cu), atb, pe, low_idx = 0xFFu, n_en = 0;
+    uint16_t mask = 0xFFFFu;
+    int hp, mxhp, ax, az, nx = 0, nz = 0, lx = 0, lz = 0, low_hp = 0x7FFFFFFF;
+    long long nd = 0, ld = 0;
+    static int last_log, last_sel = -1, tries, dir, mode1_since = -1000, full_since = -1, last_call = -1000, bx0, bx1, bz0, bz1;
+    static const uint16_t cyc[4] = {0xFFBFu, 0xFFDFu, 0xFFEFu, 0xFF7Fu};
+    if (!aya || !rec) return base;
+    hp = PoHp(rec); mxhp = (int)PE_LoadU16(rec + 28u); atb = PE_LoadU16(rec + 16u); pe = PoPe(rec);
+    ax = (int32_t)PE_LoadU32(aya + 40u) >> 16; az = (int32_t)PE_LoadU32(aya + 48u) >> 16;
+    if (g_frame - last_call > 60) { bx0 = bx1 = ax; bz0 = bz1 = az; full_since = -1; }   /* a new fight */
+    last_call = g_frame;
+    if (ax < bx0) bx0 = ax;
+    if (ax > bx1) bx1 = ax;
+    if (az < bz0) bz0 = az;
+    if (az > bz1) bz1 = az;
+    for (unsigned i = 0; i < 45u; i++) {
+        pe_addr_t p = PE_LoadU32(0x8009E000u + i * 12u);
+        int x, z, ehp; long long d;
+        if (!p) break;
+        if (p == aya || !PE_RangeIsRam(p, 640u) || !PE_RangeIsRam(PE_LoadU32(p), 24u)) continue;
+        ehp = (int32_t)PE_LoadU32(PE_LoadU32(p) + 16u);
+        if (ehp <= 0) continue;
+        n_en++;
+        x = (int32_t)PE_LoadU32(p + 40u) >> 16; z = (int32_t)PE_LoadU32(p + 48u) >> 16;
+        if (x < bx0) bx0 = x;
+        if (x > bx1) bx1 = x;
+        if (z < bz0) bz0 = z;
+        if (z > bz1) bz1 = z;
+        d = (long long)(x - ax) * (x - ax) + (long long)(z - az) * (z - az);
+        if (!near_p || d < nd) { near_p = p; nd = d; nx = x; nz = z; }
+        if (ehp < low_hp) { low_hp = ehp; low_p = p; low_idx = i; lx = x; lz = z; ld = d; }
+    }
+    if (g_frame - last_log >= 300) {
+        last_log = g_frame;
+        fprintf(stderr, "[PADONLY] any f=%d tok=%08X mode=%u hp=%d/%d pe=%u atb=%u enemies=%u low_hp=%d low_idx=%u near_d=%d\n", g_frame,
+                (unsigned)GA_TOKEN, mode, hp, mxhp, pe, atb, n_en, n_en ? low_hp : -1, low_idx, near_p ? PoIsqrt(nd) : -1);
+    }
+    if (g_po_bh.on) {
+        /* mode 1 is also the command menu (it has a focus object); an attack PE's target list has none, after the menu walk */
+        if (mode == 0u || (mode == 1u && (g_po_bh_row == 0 || PE_LoadU32(0x8009D15Cu) || g_frame - g_po_bh.start < 40))) return PoBattleHeal(hp, pe);
+        if (!(mode == 1u && g_po_bh_row > 0)) { g_po_bh.on = 0; g_po_bh_row = 0; }
+    }
+    if (n_en == 0u) return base;   /* no living enemy in the target list (other battles: the route's own shim keeps the pad) */
+    if (mode == 1u) {
+        unsigned sel = PE_LoadU8(0x8009CE44u);
+        if (g_frame - mode1_since > 400) { mode1_since = g_frame; tries = 0; dir = 0; last_sel = -1; }
+        if (g_frame % 8 != 3) return 0xFFFFu;
+        if (low_idx == 0xFFu || sel == low_idx || dir >= 6) {
+            if (sel != low_idx && low_idx != 0xFFu) fprintf(stderr, "[PADONLY] any target-walk gave up f=%d sel=%u want=%u\n", g_frame, sel, low_idx);
+            return 0xBFFFu;
+        }
+        if ((int)sel != last_sel) { last_sel = (int)sel; tries = 0; }
+        if (++tries > 3) { tries = 0; dir++; }
+        return cyc[dir % 4];
+    }
+    mode1_since = g_frame - 1000;   /* a fresh walk next time the list opens */
+    if (mode != 0u) { if (g_frame % 32 == 3) mask = 0xBFFFu; return mask; }
+    if (hp > 0 && hp * 100 <= mxhp * g_po_any_heal_pct && atb >= 9000u && !PE_LoadU8(0x8009CE3Cu) &&
+        (PE_LoadU16(0x800C0E50u) == 7u || pe >= g_po_heal_pe) && g_frame - g_po_bh.last > 120) {
+        g_po_bh.on = 1; g_po_bh.start = g_frame; g_po_bh_row = 0;
+        fprintf(stderr, "[PADONLY] any bheal START f=%d tok=%08X hp=%d/%d atb=%u pe=%u enemies=%u near_d=%d\n", g_frame,
+                (unsigned)GA_TOKEN, hp, mxhp, atb, pe, n_en, PoIsqrt(nd));
+        return 0xEFFFu;
+    }
+    {   /* out of ammo (magazine and all three pools empty): the gun cannot hurt anything; cast the configured PE instead */
+        pe_addr_t gun = PE_LoadU32(rec + 0x68u);
+        int dry = gun && (PE_LoadU32(gun + 12u) & 0x3FFu) == 0u && !PE_LoadU16(0x800A1E6Eu) && !PE_LoadU16(0x800A1E8Eu) && !PE_LoadU16(0x800A1EAEu);
+        if (dry && g_po_any_perow > 0 && atb >= 9000u && !PE_LoadU8(0x8009CE3Cu) && pe >= g_po_heal_pe && g_frame - g_po_bh.last > 120) {
+            g_po_bh.on = 1; g_po_bh.start = g_frame; g_po_bh_row = g_po_any_perow;
+            fprintf(stderr, "[PADONLY] any peattack START f=%d tok=%08X row=%d hp=%d/%d atb=%u pe=%u enemies=%u low_hp=%d\n", g_frame,
+                    (unsigned)GA_TOKEN, g_po_bh_row, hp, mxhp, atb, pe, n_en, low_hp);
+            return 0xEFFFu;
+        }
+        if (dry && g_po_any_perow > 0) return PoAnyKite(ax, az, nx, nz, bx0, bx1, bz0, bz1);   /* a Cross would only open an empty target list */
+    }
+    if (atb < 9000u) full_since = -1;
+    else if (full_since < 0) full_since = g_frame;
+    if (atb >= 9000u && !PE_LoadU8(0x8009CE3Cu)) {
+        int safe = nd >= (long long)g_po_any_safe * g_po_any_safe || g_frame - full_since >= g_po_any_patience;
+        if (ld > (long long)g_po_any_fire_d * g_po_any_fire_d && safe) return RouteM34ShimMove(ax, az, lx - ax, lz - az, 0);
+        if (!safe) return PoAnyKite(ax, az, nx, nz, bx0, bx1, bz0, bz1);   /* wait for a gap, away from the nearest enemy */
+        if (g_frame % 8 == 3) mask = 0xBFFFu;   /* opens the target list */
+        return mask;
+    }
+    if (nd < (long long)g_po_any_near * g_po_any_near) mask = PoAnyKite(ax, az, nx, nz, bx0, bx1, bz0, bz1);
+    return mask;
+}
+
 static uint16_t RoutePadOnlyFight(uint16_t mask)
 {
     uint32_t tok = (uint32_t)GA_TOKEN;
-    if (!g_route_aids_pad_only || !g_po_fight_keep) return mask;
+    if (!g_route_aids_pad_only) return mask;
+    if (!g_po_env_read) PoReadEnv();
+    if (g_po_fight_any && tok != 0xA8003248u && PE_LoadU32(0x800A7918u) >= g_po_any_story && PE_LoadU32(0x800A7918u) < 0x1000u) {
+        if (!(PE_LoadU32(0x8009D1A0u) & 2u)) { g_po_bh.on = 0; return mask; }
+        mask = PoFightAny(mask);
+        g_po_last_mask = mask;
+        return mask;
+    }
+    if (!g_po_fight_keep) return mask;
     if (!(PE_LoadU32(0x8009D1A0u) & 2u)) { g_po_bh.on = 0; return mask; }
     if (tok != 0xA80023C8u && tok != 0xA8002448u) return mask;
     mask = PoFight(mask);
     g_po_last_mask = mask;
     return mask;
+}
+
+/* Hand-over hook (port_main.c, after RouteDay3Pilot): the Day-3 pilot's RouteBattleShim owns the pad after the hand-over, so the
+ * PE_PADONLY_FIGHT=any policy is applied on top of it.  Knob unset: returns the mask untouched (no log line either). */
+static uint16_t RoutePadOnlyFightAfterHandOver(uint16_t mask)
+{
+    if (!g_route_aids_pad_only) return mask;
+    if (!g_po_env_read) PoReadEnv();
+    if (!g_po_fight_any) return mask;
+    return RoutePadOnlyFight(mask);
 }
 
 static int g_po_strafe_tz, g_po_strafe_f;       /* M34 strafe target z and the frame it was set */
@@ -840,7 +1010,13 @@ static uint16_t PoM34v3(uint16_t base)
                     g_frame - last_wave_f);
             return 0xEFFFu;
         }
-        if (tail && td <= g_po_m34_v3_fire_d && (hp > g_po_m34_heal_hp || pe < 60u) && !fire_on &&
+        if (g_po_m34_shoot && tail && td <= g_po_m34_shoot_d && hd >= g_po_m34_shoot_h && (hp > g_po_m34_heal_hp || pe < 60u) && !fire_on) {
+            pe_addr_t gun = PE_LoadU32(rec + 0x68u);
+            fire_on = 1; fire_start = g_frame; fire_tries = 0; last_sel = -1;
+            fprintf(stderr, "[PADONLY] m34v3 SHOOT f=%d hp=%d td=%d hd=%d aya=%d,%d tailhp=%d loaded=%u ammo=%u\n", g_frame, hp, td, hd, ax, az,
+                    tailhp, gun ? (PE_LoadU32(gun + 12u) & 0x3FFu) : 0u, PE_LoadU16(0x800A1E6Eu));
+        } else
+        if (!g_po_m34_shoot && tail && td <= g_po_m34_v3_fire_d && (hp > g_po_m34_heal_hp || pe < 60u) && !fire_on &&
             (g_po_m34_safefire > 0   /* PE_PADONLY_M34_SAFEFIRE: the window follows a real strike, and never with the root this close */
                  ? (g_frame - h_strike_end_real <= 70 || hd >= g_po_m34_fire_root) && hd >= g_po_m34_safefire
                  : (g_frame - h_strike_end <= 70 || hd >= g_po_m34_fire_root))) {   /* fire_root default 1000 */
@@ -909,6 +1085,10 @@ static uint16_t PoM34v3(uint16_t base)
                         - (hd8 < 500 ? 8LL * (500 - hd8) : 0) - (hd8 < g_po_m34_keep ? 2LL * (g_po_m34_keep - hd8) : 0);
                     if (h_threat && hd8 < g_po_m34_keep) s -= 3LL * (g_po_m34_keep - hd8);   /* an attack is coming: distance first */
                     if (wfl) s += (long long)g_po_m34_wflee * (hd8 < 1800 ? hd8 : 1800);   /* PE_PADONLY_M34_WFLEE: run from a wave windup */
+                }
+                if (g_po_m34_shoot && g_po_m34_shoot_appr > 0 && tail && atb >= 9000u && !h_threat && hd8 >= g_po_m34_shoot_appr_h) {   /* close in on the tail for a 9-damage shot */
+                    int tdp = PoIsqrt((long long)(tpx - px) * (tpx - px) + (long long)(tpz - pz) * (tpz - pz));
+                    if (tdp > 1000) s -= (long long)g_po_m34_shoot_appr * (tdp - 1000);
                 }
                 if (hit_k) s -= 1000000LL - 10000LL * hit_k;
             }

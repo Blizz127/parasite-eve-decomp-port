@@ -1,6 +1,7 @@
 /* MMIO dispatch table; contract in pe_mmio.h. */
 #include "pe_mmio.h"
 #include "pe_irq.h"
+#include "pe_irq_delivery.h"
 #include "pe_gpu.h"
 #include "pe_mdec.h"
 #include "pe_timer1.h"
@@ -24,13 +25,13 @@ typedef struct {
 } PeMmioReg;
 
 static uint32_t r_istat(void) { return PE_IRQ_ReadStatus(); }
-static int w_istat(uint32_t v) { PE_IRQ_WriteStatus((uint16_t)v); return 1; }
+static int w_istat(uint32_t v) { PE_IRQ_WriteStatus((uint16_t)v); PE_IRQ_ObserveIstatWrite((uint16_t)v); return 1; }
 static uint32_t r_imask(void) { return PE_IRQ_GetMask(); }
 static int w_imask(uint32_t v) { (void)PE_IRQ_ExchangeMask((uint16_t)v); return 1; }
 static uint32_t r_dpcr(void) { return PE_GPU_ReadDPCR(); }
 static int w_dpcr(uint32_t v) { PE_GPU_WriteDPCR(v); return 1; }
 static uint32_t r_dicr(void) { return PE_GPU_ReadDICR(); }
-static int w_dicr(uint32_t v) { PE_GPU_WriteDICR(v); return 1; }
+static int w_dicr(uint32_t v) { PE_GPU_WriteDICR(v); PE_IRQ_ObserveDicrWrite(v); return 1; }
 static uint32_t r_t1cnt(void) { return PE_Timer1_ReadCounter(); }
 static int w_t1cnt(uint32_t v) { PE_Timer1_WriteCounter((uint16_t)v); return 1; }
 static uint32_t r_t1tgt(void) { return PE_Timer1_ReadTarget(); }
@@ -60,6 +61,18 @@ static int w_s0ctrl(uint32_t v) { PE_Sio0_WriteCtrl((uint16_t)v); return 1; }
 static uint32_t r_s0baud(void) { return PE_Sio0_ReadBaud(); }
 static int w_s0baud(uint32_t v) { PE_Sio0_WriteBaud((uint16_t)v); return 1; }
 
+/* SPU_DELAY (0x1F801014): plain latch (the SPU DMA delay / size word; no model reads it). */
+static uint32_t g_spu_delay;
+static uint32_t r_spudelay(void) { return g_spu_delay; }
+static int w_spudelay(uint32_t v) { g_spu_delay = v; return 1; }
+/* DMA channel 4 (SPU): register file and transfer start live in pe_spu_dma.c. */
+static uint32_t r_d4madr(void) { return PE_SpuDma_Dma4Load(0); }
+static int w_d4madr(uint32_t v) { PE_SpuDma_Dma4Store(0, v); return 1; }
+static uint32_t r_d4bcr(void) { return PE_SpuDma_Dma4Load(1); }
+static int w_d4bcr(uint32_t v) { PE_SpuDma_Dma4Store(1, v); return 1; }
+static uint32_t r_d4chcr(void) { return PE_SpuDma_Dma4Load(2); }
+static int w_d4chcr(uint32_t v) { PE_SpuDma_Dma4Store(2, v); return 1; }
+
 /* THE table of modelled registers.  Keep pe_mmio.h's list in sync. */
 static const PeMmioReg g_pe_mmio_regs[] = {
     {0x1F801040u, 1, "SIO0 DATA",   r_s0data, p_s0data, w_s0data},
@@ -69,6 +82,10 @@ static const PeMmioReg g_pe_mmio_regs[] = {
     {0x1F80104Eu, 2, "SIO0 BAUD",   r_s0baud, r_s0baud, w_s0baud},
     {0x1F801070u, 2, "I_STAT",      r_istat,  r_istat,  w_istat},
     {0x1F801074u, 2, "I_MASK",      r_imask,  r_imask,  w_imask},
+    {0x1F801014u, 4, "SPU_DELAY",   r_spudelay, r_spudelay, w_spudelay},
+    {0x1F8010C0u, 4, "DMA4 MADR",   r_d4madr, r_d4madr, w_d4madr},
+    {0x1F8010C4u, 4, "DMA4 BCR",    r_d4bcr,  r_d4bcr,  w_d4bcr},
+    {0x1F8010C8u, 4, "DMA4 CHCR",   r_d4chcr, r_d4chcr, w_d4chcr},
     {0x1F8010F0u, 4, "DPCR",        r_dpcr,   r_dpcr,   w_dpcr},
     {0x1F8010F4u, 4, "DICR",        r_dicr,   r_dicr,   w_dicr},
     {0x1F801110u, 2, "RCNT1 count", r_t1cnt,  r_t1cnt,  w_t1cnt},
@@ -258,11 +275,44 @@ static const PeMmioReg *find_reg(uint32_t a, size_t size)
     return NULL;
 }
 
+/* Byte / halfword access inside the DPCR / DICR words (0x1F8010F0..F7).  The DMA controller registers are 32-bit registers
+ * the CPU may also reach a byte or halfword at a time (the CD DMA issue code reads and writes the DICR byte at 0x1F8010F6,
+ * bits 16..23: the channel IRQ enables and the master enable).  A load returns the selected bytes of the word; a store
+ * replaces the selected bytes of bits 0..23 and leaves the DICR acknowledge flags (bits 24..30, write-one-to-clear) alone
+ * unless the store covers byte 3, whose bits are written as the acknowledge mask (psx-spx "DMA Channels / DICR").
+ * Provenance: psx-spx (DICR is byte-addressable) and the black-box vector set cdgen47 dma (the CD DMA issue code accesses the
+ * DICR byte 0x1F8010F6); added with the clean-room pe_plat2_cdhost_dma.c (docs/evidence/native-cdx-20261126/cdhost-author). */
+static int is_dma_ctl_part(uint32_t a, size_t size)
+{
+    return a >= 0x1F8010F0u && a + size <= 0x1F8010F8u &&
+           (size == 1 || (size == 2 && !(a & 1u)));
+}
+
+static uint32_t dma_ctl_word(uint32_t a) { return (a & 4u) ? PE_GPU_ReadDICR() : PE_GPU_ReadDPCR(); }
+
+static uint32_t dma_ctl_part_load(uint32_t a, size_t size)
+{
+    uint32_t v = dma_ctl_word(a) >> (8u * (a & 3u));
+    return size == 1 ? (v & 0xFFu) : (v & 0xFFFFu);
+}
+
+static void dma_ctl_part_store(uint32_t a, size_t size, uint32_t value)
+{
+    uint32_t shift = 8u * (a & 3u);
+    uint32_t mask = (size == 1 ? 0xFFu : 0xFFFFu) << shift;
+    uint32_t base = dma_ctl_word(a);
+    if (a & 4u) base &= 0x00FFFFFFu;                   /* DICR: no acknowledge bits unless this store supplies them */
+    uint32_t word = (base & ~mask) | ((value << shift) & mask);
+    if (a & 4u) { PE_GPU_WriteDICR(word); PE_IRQ_ObserveDicrWrite(word); }
+    else PE_GPU_WriteDPCR(word);
+}
+
 int PE_MMIO_IsModelled(pe_addr_t address, size_t size)
 {
     uint32_t a = canon(address);
     if (is_otc_dma_word(a,size) || is_gpu_dma_word(a,size) || is_mdec_dma_word(a, size) || is_mdec_word(a, size) || is_gpu_word(a, size) || is_cd_read(a, size) || is_cd_dma_word(a, size)) return 1;
     if (is_spu_volume(a, size)) return 1;
+    if (is_dma_ctl_part(a, size)) return 1;
     if (is_spu(a, size))
         return (size == 2 && !(a & 1u)) || (size == 4 && !(a & 3u)) || size == 1;
     return find_reg(a, size) != NULL;
@@ -340,6 +390,10 @@ uint32_t PE_MMIO_Load(pe_addr_t address, size_t size)
             mmio_fatal("load (unaligned SPU)", address, size);
         return v;
     }
+    if (is_dma_ctl_part(canon(address), size)) {
+        PE_MMIO_Commit();
+        return dma_ctl_part_load(canon(address), size);
+    }
     const PeMmioReg *r = find_reg(canon(address), size);
     if (!r || !r->read)
         mmio_fatal("load", address, size);
@@ -395,6 +449,11 @@ void PE_MMIO_Store(pe_addr_t address, size_t size, uint32_t value)
         PE_MMIO_Commit();
         if (!spu_store(canon(address), size, value))
             mmio_fatal("store (byte/unaligned SPU)", address, size);
+        return;
+    }
+    if (is_dma_ctl_part(canon(address), size)) {
+        PE_MMIO_Commit();
+        dma_ctl_part_store(canon(address), size, value);
         return;
     }
     const PeMmioReg *r = find_reg(canon(address), size);
@@ -479,6 +538,7 @@ void *PE_MMIO_Translate(pe_addr_t address, size_t size)
 
 void PE_MMIO_Reset(void)
 {
+    g_spu_delay = 0;
     g_spu_shadow_live = 0;
     g_shadow_live = 0;
     memset(g_shadow, 0xDE, sizeof(g_shadow));

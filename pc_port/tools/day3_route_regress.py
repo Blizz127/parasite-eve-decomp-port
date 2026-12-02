@@ -115,6 +115,8 @@ def main() -> int:
     ap.add_argument("--segment", choices=sorted(SEGMENTS), action="append")
     ap.add_argument("--log-dir", default="build/lanes/day3")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--no-fixtures", action="store_true",
+                    help="play-level measurement: drop the harness aids PE_CHEAT_KEYS (infinite ammo), PE_ROUTE_MAXHP (HP lock) and PE_ONE_HIT_KILLS from the port's environment (the walk waypoints and the dev warp stay); report how far the pad pilot gets at retail difficulty")
     a = ap.parse_args()
     if a.list:
         for n, s in SEGMENTS.items():
@@ -134,6 +136,10 @@ def main() -> int:
     for n in names:
         if "env_fn" in SEGMENTS[n]:
             SEGMENTS[n]["env"] = SEGMENTS[n].pop("env_fn")()
+            if a.no_fixtures:
+                for k in ("PE_CHEAT_KEYS", "PE_ROUTE_MAXHP", "PE_ONE_HIT_KILLS"):
+                    SEGMENTS[n]["env"].pop(k, None)
+                print(f"[no-fixtures] {n}: harness aids removed; env keys {sorted(SEGMENTS[n]['env'])}", flush=True)
         if n == "day3_walk":          # persist block per story step: day4_route_regress --persist
             SEGMENTS[n]["env"]["PE_D3_PERSIST_DUMP"] = os.path.abspath(os.path.join(a.log_dir, "persist"))
             os.makedirs(SEGMENTS[n]["env"]["PE_D3_PERSIST_DUMP"], exist_ok=True)

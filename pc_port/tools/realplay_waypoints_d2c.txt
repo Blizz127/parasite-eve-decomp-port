@@ -1,0 +1,25 @@
+# Day-2 waypoints, lane sw-wp42c (story 0xF0 -> 0x128). Grammar: pc_port/src/route_day3_pilot.h. Pad only, no aids.
+# m0069i (A80064C8) story 0xF0: module-3 trigger polygon (op77 at +0B4C) (3091,-7599)(3706,-7109)(3706,-7444)(3456,-7824) -> op31 to m0072i (A8007148)
+A80064C8@F0=3490,-7494,8~900
+# m0072i (A8007148) story 0xF4: walk SE via (2993,2469), x=3235 along the building front (x~3132 hits a wall at z~2909), into op77 polygon +1060 x 2978..3276 z 3247..4251 -> op31 to m0070i (A8007048)
+A8007148@F4=2993,2469,60~700;3235,2822,30~300;3215,3500,8~400
+# m0070i (A8007048) story 0xF4: trigger polygon op77 at +0828 x 2921..3309, z 154..1230 -> writes story 0xF8, op31 to m0072i
+A8007048@F4=890,500,10~900;0,0,5000%450;2000,-500,40~500;2840,-470,30~300;2845,400,30~300;3115,692,10~300
+# m0072i (A8007148) story 0xF8 (back from m0070i, spawn ~2900,2450): west along the walkway to (300,100), then the NE diagonal corridor (925,-264) -> (1664,-1210) -> (2402,-2156) to op77 polygon +114C (x 2500..3568, z -2974..-2665) -> op31 to m0068i (A8006448). Found by WARP m0068i F8 -> its m0072i exit, which spawns at this corridor end.
+A8007148@F8=300,100,80~1000;925,-264,60~500;1664,-1210,60~500;2402,-2156,60~500;3034,-2820,8~500
+# m0068i (A8006448) story 0xF8: arrive from m0072i at (-750,2799); NE up the corridor to its junction (586,534), then west/north-west to op77 polygon +083C (about x -2951..-1022, z -1030..-88) -> op31 to m0074i (A8007248)
+A8006448@F8=586,534,80~900;-1860,-690,8~1500
+# m0074i (A8007248) story 0xF8: arrive from m0068i at (-8500,-5600); south(+z) to op77 polygon +072C (x -9500..-7600, z -3300..-2900) -> op31 to m0076i (A8007348)
+A8007248@F8=-8550,-3100,8~1500
+# m0076i (A8007348) story 0xF8: arrive at (5000,4900) from m0074i; follow the winding path NW (1279,2254) (86,325) (104,-472) (362,-720), switchback (795,-859), (1657,-1121), N (1696,-2309), then to op77 polygon +0A50 (about x -300..700, z -4300..-3700) -> op31 to m0078i (A8007448). Run (+) for the long legs. Changing the last waypoint to (2050,-2925) enters m0077i (A80073C8) instead.
+A8007348@F8=1279,2254,80~1500+;86,325,60~900+;104,-472,60~500+;362,-720,40~300+;795,-859,40~300+;1657,-1121,60~500+;1696,-2309,60~500+;275,-4075,8~2500+
+# ALTERNATE branch (not on the main route): m0077i (A80073C8) story 0xF8: arrive at (-2071,3711); the m0076i exit polygon (-2700,3550) is right beside the spawn so go EAST first (1500,3000), then the path W/NW to op77 polygon +06FC (about x -3638..-2900, z -2700..-2050) -> op31 to m0080i (A8008048)
+A80073C8@F8=1500,3000,100~1200+;-3335,-2400,8~3000+
+# ALTERNATE branch: m0080i (A8008048) story 0xF8: (a pad-only battle starts at ~x 3200 on this leg in every attempt and is lost: pilot limit); arrive at (4500,850) (the m0077i return polygon at x 4900..6300 is east of the spawn: avoid); west to op77 polygon +0C24 (about x -113..600, z -350..750) -> op31 to m0078i (A8007448)
+A8008048@F8=171,200,8~3000+
+# m0078i (A8007448) story 0xF8: arrive at (-3368,3376); west/north to op77 polygon +0E58 (about x -6087..-5242, z -964..-68) -> op31 to m0079i (A80074C8)
+A8007448@F8=-5700,-468,8~3500+
+# m0079i (A80074C8) story 0xF8: west to op77 polygon +0910 (about x -2700..-2450, z -2400..-1650) -> op31 to m0081i (A80080C8)
+A80074C8@F8=-2575,-2025,8~3500+
+# m0081i (A80080C8) story 0xF8: arrive at (1200,4900); op77 polygon +0B10 (about x -2282..-700, z -3850..-2084) -> op31 to m0082i (A8008148). PILOT LIMIT: a 4-enemy field ambush starts around (-300..100,-1200..-1700) on this leg and the pad-only battle pilot loses it at warp stats (HP 45) in every attempt (4 variants incl. detours); the exit is never reached. Entry kept as the authored route.
+A80080C8@F8=-1570,-2847,8~3500+

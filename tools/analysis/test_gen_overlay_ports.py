@@ -468,5 +468,55 @@ class NativeCallbackRegistryTests(unittest.TestCase):
             o.native_callback_entries(self.ov, self.defs, self.data, {"func_801EDC44"})
 
 
+class RowLossGuardTests(unittest.TestCase):
+    REG = ("static const PeGuestCodeEntry pe_gc_room_a_e[] = {\n"
+           "    {0x8018F514u, 0x8u, 0x1u, 0, 0, 0u, 0, 0u},\n"
+           "    {0u, 0u, 0u, 0, 0, 0u, 0, 0u},\n};\n"
+           "static const PeGuestCodeEntry pe_gc_room_b_e[] = {\n"
+           "    {0x8018F514u, 0x8u, 0x2u, 0, 0, 0u, 0, 0u},\n};\n")
+
+    def test_rows_are_per_table(self):
+        self.assertEqual(len(o.registry_rows(self.REG)), 2)
+
+    def test_identical_has_no_loss(self):
+        self.assertEqual(o.row_loss(self.REG, self.REG), ([], []))
+
+    def test_dropped_room_is_detected(self):
+        new = self.REG.split("static const PeGuestCodeEntry pe_gc_room_b_e")[0]
+        removed, resized = o.row_loss(self.REG, new)
+        self.assertEqual(removed, [("pe_gc_room_b", "0x8018F514")])
+
+    def test_resize_is_detected(self):
+        removed, resized = o.row_loss(self.REG, self.REG.replace("0x8u, 0x2u", "0x88u, 0x2u"))
+        self.assertEqual((removed, resized), ([], [("pe_gc_room_b", "0x8018F514")]))
+
+    def test_duplicate_sources_reported(self):
+        # self-contained: a leaf both YAML `c` and in the NON_MATCHING manifest is reported
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "room_t.yaml").write_text("vram: 0x8018EFE8\nsegments:\n  - [0x3850, c, func_80192838]\n  - [0x3C18, asm]\n", encoding="utf-8")
+            (root / "nonmatching.yaml").write_text("leaves:\n  - [room_t, func_80192838, 0x3850, 0x3C8]\n", encoding="utf-8")
+            saved = (o.NONMATCH_MANIFEST, o.OVL_CONFIG_DIR)
+            try:
+                o.NONMATCH_MANIFEST, o.OVL_CONFIG_DIR = root / "nonmatching.yaml", root
+                self.assertEqual(o.duplicate_sources(), [("room_t", "func_80192838")])
+            finally:
+                o.NONMATCH_MANIFEST, o.OVL_CONFIG_DIR = saved
+
+    def test_tree_has_no_duplicate_sources(self):
+        # rule (2026-11-30): a matched leaf retires its NON_MATCHING row in the same commit
+        self.assertEqual(o.duplicate_sources(), [])
+
+    def test_matched_leaf_supersedes_nonmatching_entry(self):
+        # batch 48: a leaf both YAML `c` and in nonmatching.yaml must not make
+        # parse_overlay raise (that silently dropped the whole room)
+        ov = o.parse_overlay("room_m0273i")
+        self.assertIn("func_80192838", ov["leaves"])
+        self.assertNotIn("nonmatching", ov["leaves"]["func_80192838"])
+        self.assertIn("room_m0273i", [w[0] for w in o.all_windows()])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,20 @@
+# Real-play walk (pc_port/tools/realplay_run.sh): pad pilot waypoints from story 0x5E on, no aids.
+# Grammar: see pc_port/src/route_day3_pilot.h. Coordinates read from the recorded pad-only route's
+# own Aya positions (oracle run O1, PE_ROUTE_POS_TRACE), then verified in the measured run.
+# m? A80614C8 (story 0x60): cutscene wait, then east then north along x~1000 to the exit near (1045,-367)
+A80614C8@60=940,2100,120$EFFF:6;0,0,5000%40;0,0,5000$FFBF:3;0,0,5000%24;0,0,5000$BFFF:3;0,0,5000%40;0,0,5000$BFFF:3;0,0,5000%40;0,0,5000$BFFF:3;0,0,5000%60;0,0,5000$DFFF:3;0,0,5000%24;0,0,5000$DFFF:3;0,0,5000%24;0,0,5000$DFFF:3;0,0,5000%24;1000,900,120;1045,-420,60~900
+# sewer entry m0035i (A8002348): walk north along x~20 (O1 oracle: z -6566 -> -5543, exit beyond)
+A8002348@68=20,-5300,80~900
+# first sewer room (A80023C8): approach, fight (battle shim), then x=159 north to the exit
+A80023C8@68=0,-4000,80;159,-3600,100;159,-1500,80~1500
+# second sewer room (A8002448)
+A8002448@68=0,-3000,80;-78,-2600,100;-78,300,80~1500
+# m0031i first visit (A80030C8)
+A80030C8@68#1=35,-600,100;35,2700,100;1060,2862,80~1500
+# side room (A8063248)
+A8063248@68=300,240,80;360,540,80;360,1740,80;179,2062,60!200;44,1638,80;701,285,80;112,259,80;77,-41,80;77,-1001,60~2500
+# m0031i second visit
+A80030C8@68#2=984,2615,100;236,2615,100;37,2345,80;37,1597,80;-39,1298,80;-1351,1075,80~1500
+# m0032i (A8003148)
+A8003148@68=-14000,2585,100;-14510,1921,100;-14313,2030,100;-14005,2613,100;-15079,2566,100;-16010,2327,100;-15994,2705,100;-16319,2727,100;-16673,3261,100;-16931,3419,100;-16436,3729,80~3000
+A80031C8@68=3000,410,100;-500,232,100~1500

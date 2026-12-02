@@ -19,10 +19,13 @@
 #include "pe_mdec.h"
 #include "pe_irq_delivery.h"
 #include "pe_irq.h"
+#include "pe_guestcode.h"
+#include "pe_plat/cdhost.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <limits.h>
 
 /* ── framebuffer state ───────────────────────────────────────────────── */
 
@@ -37,7 +40,7 @@ static uint8_t fb_antialias[PE_PORT_FB_WIDTH * PE_PORT_FB_HEIGHT * 3];
 
 void HostFB_SetSSAA(int enabled) { fb_ssaa = enabled == 1; }
 int HostFB_GetSSAA(void) { return fb_ssaa; }
-static int     fb_presented = 0;
+static uint64_t fb_presented = 0;
 static int     fb_mask      = 0;   /* 0 = blanked, 1 = visible (SetDispMask) */
 static uint32_t fb_device_cycles = 0;
 static int     fb_vsync_count = 0;
@@ -49,6 +52,12 @@ static int     fb_drawsync_count = 0;
  * TRANSITION_OUTER_LOOP.md and VSYNC_CONTRACT.md. */
 static uint32_t fb_vsync_timer = 0;      /* 0x80094578 (1F801110 low half) */
 static uint32_t fb_vsync_baseline = 0;   /* 0x8009457C, 16-bit scanline latch */
+/* Quiet device window (HostFB_DeviceQuietBegin/End): the CD device model runs on its own clock, the emulated
+ * clocks (RCNT2, VBlank edges, VSync counters) do not move. */
+static int      fb_device_quiet = 0;
+static uint32_t fb_quiet_cycles;           /* quiet device time since the last worker call */
+static int      fb_quiet_vsync_count;
+static uint32_t fb_quiet_vsync_timer, fb_quiet_vsync_baseline;
 
 /* Last PutDispEnv geometry, reused by the VBlank scan-out below. */
 static struct { int valid; uint32_t dw, top, dh; int rgb24; } fb_scan;
@@ -76,16 +85,19 @@ void HostFB_Init(void)
 
 void HostFB_ClearImage(int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t b)
 {
-    /* Clamp to framebuffer bounds */
-    if (x < 0) { w += x; x = 0; }
-    if (y < 0) { h += y; y = 0; }
-    if (x + w > PE_PORT_FB_WIDTH)  w = PE_PORT_FB_WIDTH  - x;
-    if (y + h > PE_PORT_FB_HEIGHT) h = PE_PORT_FB_HEIGHT - y;
+    /* Intersect in widened arithmetic before narrowing to framebuffer bounds. */
     if (w <= 0 || h <= 0) return;
+    int64_t left = x, top = y;
+    int64_t right = (int64_t)x + w, bottom = (int64_t)y + h;
+    if (left < 0) left = 0;
+    if (top < 0) top = 0;
+    if (right > PE_PORT_FB_WIDTH) right = PE_PORT_FB_WIDTH;
+    if (bottom > PE_PORT_FB_HEIGHT) bottom = PE_PORT_FB_HEIGHT;
+    if (left >= right || top >= bottom) return;
 
-    for (int row = y; row < y + h; row++) {
-        uint8_t *dst = fb + (row * PE_PORT_FB_WIDTH + x) * 3;
-        for (int col = 0; col < w; col++) {
+    for (int row = (int)top; row < (int)bottom; row++) {
+        uint8_t *dst = fb + (row * PE_PORT_FB_WIDTH + (int)left) * 3;
+        for (int col = (int)left; col < (int)right; col++) {
             dst[0] = r;
             dst[1] = g;
             dst[2] = b;
@@ -97,8 +109,8 @@ void HostFB_ClearImage(int x, int y, int w, int h, uint8_t r, uint8_t g, uint8_t
 void HostFB_Present(void)
 {
     if (!PE_Port_FramePresentationAllowed()) return;
-    fb_presented++;
-    PE_Port_FramePresented(fb_presented);
+    if (fb_presented < UINT64_MAX) fb_presented++;
+    PE_Port_FramePresented(fb_presented > INT_MAX ? INT_MAX : (int)fb_presented);
     PE_Port_InvokePresentHook();
 }
 
@@ -166,14 +178,26 @@ void HostFB_PresentDispEnv(pe_addr_t env)
     else if (end > 258) end = 258;
     uint32_t top = (uint32_t)(start - 16);
     uint32_t dh = (uint32_t)(end - start);
+    {   /* harness aid: PE_DISPENV_LOG=1 logs each distinct DISPENV (disp rect, screen rect) */
+        static int on = -1; static uint32_t last[8]; static int have;
+        uint32_t cur[8] = { dx, dy, dw, (uint32_t)PE_LoadU16(env + 6u),
+                            (uint32_t)PE_LoadU16(env + 8u), (uint32_t)PE_LoadU16(env + 10u),
+                            (uint32_t)PE_LoadU16(env + 12u), (uint32_t)PE_LoadU16(env + 14u) };
+        if (on < 0) on = getenv("PE_DISPENV_LOG") != NULL;
+        if (on && (!have || memcmp(cur, last, sizeof cur))) {
+            fprintf(stderr, "[DISPENV] vblank=%u disp=(%u,%u,%u,%u) screen=(%u,%u,%u,%u) -> top=%u dh=%u\n",
+                    (unsigned)PE_GPU_VSyncQuery(), cur[0], cur[1], cur[2], cur[3], cur[4], cur[5], cur[6], cur[7], top, dh);
+            memcpy(last, cur, sizeof last); have = 1;
+        }
+    }
 
     if (!PE_Port_FramePresentationAllowed()) return;
     fb_scan.valid = 1; fb_scan.dw = dw; fb_scan.top = top; fb_scan.dh = dh;
     fb_scan.rgb24 = PE_LoadU8(env + 17u) != 0u;
     fb_idle_vblanks = 0;
     ScanDisplay(dx, dy, dw, top, dh, fb_scan.rgb24);
-    fb_presented++;
-    PE_Port_FramePresented(fb_presented);
+    if (fb_presented < UINT64_MAX) fb_presented++;
+    PE_Port_FramePresented(fb_presented > INT_MAX ? INT_MAX : (int)fb_presented);
     PE_Port_InvokePresentHook();
 }
 
@@ -326,6 +350,30 @@ static void HostFB_ServiceDeviceIrq(void)
 }
 static void HostFB_DeviceTime(uint32_t cycles)
 {
+    if (fb_device_quiet) {
+        /* Device-only time: advance the drive and deliver its interrupts, but not RCNT2, the VBlank edge
+         * accumulator or the frame hooks.  The elapsed quantum is still spent on the device, so a wait
+         * that needs the drive's response ends after the same number of device events. */
+        while (cycles && !PE_Port_ShouldStop()) {
+            uint32_t step = PE_CdReg_TimeSlice(cycles);
+            PE_CdReg_ServiceDevice(step);
+            if (PE_Port_ShouldStop()) return;
+            HostFB_ServiceDeviceIrq();
+            if (PE_Port_ShouldStop()) return;
+            PE_MMIO_Commit();
+            cycles -= step;
+            fb_quiet_cycles += step;
+            while (fb_quiet_cycles >= 564480u && !PE_Port_ShouldStop()) {
+                /* One frame of device time: run the libds per-VBlank worker the attach installed in the libetc
+                 * VSync callback slot 0 (D_8009568C), as the VBlank handler would, without a VBlank edge (no
+                 * D_800956AC bump, no GPU/audio step, no other callback slot). */
+                uint32_t worker = PE_LoadU32(0x8009568Cu);
+                fb_quiet_cycles -= 564480u;
+                if (worker) (void)PE_GuestCall("quiet-window libds VSync worker", worker, 0, 0, 0, 0, 0);
+            }
+        }
+        return;
+    }
     /* Advance to each CD deadline and VBlank edge separately, servicing
      * IRQs between sectors. Keep the full elapsed quantum: at double speed
      * a 564480-cycle NTSC frame contains 2.5 sectors, not one sector. */
@@ -392,6 +440,24 @@ static void HostFB_VBlankGameCallbacks(void)
     }
 }
 
+void HostFB_DeviceQuietBegin(void)
+{
+    fb_quiet_vsync_count = fb_vsync_count;
+    fb_quiet_vsync_timer = fb_vsync_timer;
+    fb_quiet_vsync_baseline = fb_vsync_baseline;
+    fb_quiet_cycles = 0;
+    fb_device_quiet = 1;
+}
+
+void HostFB_DeviceQuietEnd(void)
+{
+    if (!fb_device_quiet) return;
+    fb_device_quiet = 0;
+    fb_vsync_count = fb_quiet_vsync_count;
+    fb_vsync_timer = fb_quiet_vsync_timer;
+    fb_vsync_baseline = fb_quiet_vsync_baseline;
+}
+
 void HostFB_SetVBlankDispatch(int (*dispatch)(void))
 {
     g_vblank_dispatch = dispatch;
@@ -448,6 +514,7 @@ uint32_t HostFB_VSync(int mode)
             if(device) HostFB_DeviceTime(564480u);
             else { PE_GPU_VBlankStep(); HostFB_VBlankGameCallbacks(); }
             if(PE_Port_ShouldStop()) break;
+            if (fb_device_quiet) continue;   /* no VBlank edge happened: no scan-out / shot hook */
             HostFB_ScanOutIdleVBlank();
             HostFB_ShotVBlank();
         }
@@ -465,12 +532,20 @@ uint32_t HostFB_VSync(int mode)
      * the libetc source-0 handler 8007440C bumps it once per VBlank, and each
      * query adds its 1024 device cycles above, so a busy loop on VSync(-1)
      * still advances.  Without the device no VBlank happens inside a busy
-     * loop, so the host keeps its call count there.  The call count moves
+     * loop, so the host keeps its call count there; so does a loader device window (pe_plat2_cdhost_loader.c),
+     * where it stands still at the value it had when the window opened (no guest deadline can expire while the
+     * drive runs, as with the frozen VBlank counter before): the stamp a read stores inside the window must be in
+     * the clock domain the read poll reads after the window has closed (the call count, which the quiet window
+     * restores to that same value), or a stamp taken from the VBlank counter makes the first poll see a
+     * long-expired read.  The call count moves
      * twice per frame inside a VSync callback (its own query plus the wait),
      * so a callback testing `VSync(-1) & 0x1F` (the credits' func_80125A40)
      * can lock onto odd values and never fire. */
     if (mode < 0)
+    {
+        if (device && PE_CdHost_LoaderIsOpen()) return (uint32_t)fb_quiet_vsync_count;   /* frozen, in the call-count domain */
         return device ? PE_LoadU32(0x800956ACu) : (uint32_t)fb_vsync_count;
+    }
     uint32_t entry = fb_vsync_timer;
     uint32_t ret = (entry - fb_vsync_baseline) & 0xFFFFu;
     fb_vsync_timer = (fb_vsync_timer + 1u) & 0xFFFFu;
@@ -482,7 +557,7 @@ uint32_t HostFB_VSync(int mode)
 
 void HostFB_DrawSync(int mode)
 {
-    fb_drawsync_count++;
+    if (fb_drawsync_count < INT_MAX) fb_drawsync_count++;
     (void)mode;
 }
 
@@ -524,6 +599,7 @@ void HostFB_DevicePoll(void)
     PE_Port_EscapePoint();      /* armed only by PE_Main_EnterCredits */
     if (!PE_Port_ShouldStop() && PE_CdReg_DeviceEnabled())
         HostFB_DeviceTime(64u);
+    PE_CdHost_LoaderService();  /* closes the loader device window once its read has finished */
 }
 
 /* One guest poll-loop iteration of a CD stream wait.  HostFB_VSync(-1)
@@ -543,6 +619,8 @@ void HostFB_GetState(int *vsync, int *drawsync, int *presented, int *mask)
 {
     if (vsync)     *vsync     = fb_vsync_count;
     if (drawsync)  *drawsync  = fb_drawsync_count;
-    if (presented) *presented = fb_presented;
+    if (presented) *presented = fb_presented > INT_MAX ? INT_MAX : (int)fb_presented;
     if (mask)      *mask      = fb_mask;
 }
+
+uint64_t HostFB_GetPresentCount(void) { return fb_presented; }

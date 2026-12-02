@@ -18,15 +18,12 @@ leaves:
   - [room_m0188i, func_801951EC, 0x6204, 0x3B4]   # ground-burst battle effect main (m0188i)
   - [room_m0188i, func_801955A0, 0x65B8, 0x474]   # splash pool particle callback (m0188i)
   - [room_m0188i, func_80195A14, 0x6A2C, 0x360]   # splash battle effect main (m0188i)
-  - [room_m0245i, func_801933EC, 0x4404, 0x2A0]   # triceratops beam glow particle callback (m0245i); handwritten cop2 loads
   - [room_m0245i, func_8019368C, 0x46A4, 0x6F0]   # triceratops beam battle effect main (m0245i); handwritten cop2 loads
-  - [room_m0245i, func_80194C54, 0x5C6C, 0x2A0]   # triceratops beam glow particle callback, second beam (m0245i)
   - [room_m0245i, func_80194EF4, 0x5F0C, 0x6F0]   # triceratops beam battle effect main, second beam (m0245i)
   - [room_m0245i, func_80192500, 0x3518, 0xD44]   # triceratops fire breath particle callback (m0245i); handwritten cop2 loads
   - [room_m0245i, func_80193D7C, 0x4D94, 0xD30]   # triceratops fire breath particle callback, second head (m0245i)
   - [room_m0273i, func_80197BBC, 0x8BD4, 0x4A4]   # slime / Eve turn-and-strike battle effect main (m0273i); handwritten cop2 loads
   - [room_m0273i, func_8019665C, 0x7674, 0x37C]   # slime drop particle callback (m0273i)
-  - [room_m0273i, func_80192838, 0x3850, 0x3C8]   # slime grab-attack driver (m0273i)
   - [room_m0089i, func_80192CD4, 0x3CEC, 0x52C]   # park battle effect callback (m0089i)
   - [room_m0089i, func_80193200, 0x4218, 0x418]   # park battle effect particle callback (m0089i); handwritten cop2
   - [room_m0089i, func_80193618, 0x4630, 0x9D8]   # park battle effect 2 callback (m0089i)
@@ -34,22 +31,16 @@ leaves:
   - [room_m0273i, func_801986E8, 0x9700, 0x434]   # slime swing-attack spray effect (m0273i)
   - [room_m0273i, func_801981A4, 0x91BC, 0x544]   # slime swing spray particle callback (m0273i)
   - [room_m0273i, func_80198E94, 0x9EAC, 0x55C]   # Eve ground-shock ring particle callback (m0273i)
-  - [room_m0231i, func_80193650, 0x4668, 0xDDC]   # museum 2F enemy acid-spit particle callback (m0231i); handwritten cop2 loads
-  - [room_m0231i, func_80192548, 0x3560, 0x3F8]   # museum 2F enemy spore-cloud particle callback (m0231i / m0234i)
   - [room_m0086i, func_8018F734, 0x74C, 0x998]   # park effect handler (m0086i); 2026-10-15 park packet, directed inputs in tools/analysis/park_native
   - [room_m0429i, func_801982A4, 0x92BC, 0x670]   # particle callback, near twin of room_m0269i func_8019070C (m0429i)
   - [room_m0432i, func_801962FC, 0x7314, 0x258]   # effect-object callback, sprite from func_800CF844 (m0432i)
   - [room_m0428i, func_801928CC, 0x38E4, 0x2C0]   # particle callback with an actor distance test (m0428i)
-  - [room_m0429i, func_80192878, 0x3890, 0x298]   # per-frame effect-object step, modes 0xC/0xD/0x10 (m0429i)
   - [room_m0350i, func_80196F2C, 0x7F44, 0x2F0]   # thrown-object callback with a 4-entry trail (m0350i)
   - [room_m0318i, func_801955E4, 0x65FC, 0x320]   # effect callback, sprite pool via func_800D3F64 (m0318i)
   - [room_m0318i, func_80192718, 0x3730, 0x364]   # effect callback, modes 1/2 (m0318i)
   - [room_m0318i, func_80192A7C, 0x3A94, 0x324]   # effect callback, modes 0/1/2 (m0318i)
-  - [room_m0318i, func_80193638, 0x4650, 0x374]   # effect callback, modes 0/1/2 (m0318i)
   - [room_m0432i, func_801957CC, 0x67E4, 0x374]   # effect-object callback (m0432i)
-  - [room_m0318i, func_80194164, 0x517C, 0x384]   # effect callback, modes 0/1/2 (m0318i)
   - [room_m0318i, func_8019646C, 0x7484, 0x3B4]   # effect callback, modes 1/2 (m0318i)
-  - [room_m0318i, func_80192ED4, 0x3EEC, 0x398]   # effect callback, modes 0/1/2 (m0318i)
   - [room_m0318i, func_8019326C, 0x4284, 0x3CC]   # effect callback, modes 0/1/2 (m0318i)
   - [room_m0404i, func_80193A6C, 0x4A84, 0x3B8]   # effect callback, modes 0/1/2 (m0404i)
   - [room_m0318i, func_80196820, 0x7838, 0x428]   # effect task, modes 0/1/2 (m0318i)
@@ -110,7 +101,6 @@ inputs:
   - [room_m0429i, func_801982A4, "a0=1,2; h(a1+0x10)=0,1,2; h(a1+0x12)=0,11,12,24; h(0x800F336C)=4,0; w(0x800F3428)=1,0; out=800783E4:4"]
   - [room_m0432i, func_801962FC, "a0=1,2;h(a1+0x10)=0,1;h(a1+0x12)=0x1e,0x1f,0,5,-3,0x7ff0,0x20;h(a1+0xE)=0,0x7fe0,0xfff0"]
   - [room_m0428i, func_801928CC, "a0=1,2; h(a1+0x10)=0x80,0x100,0x12,0x8; h(a1+0x12)=0,1,3"]
-  - [room_m0429i, func_80192878, "a0=0x80120000; w(a0+8)=0x80121000; w(0x8009D254)=0x80122000; w(0x80122000)=0x80123000,0,0x80127000; h(0x8012300C)=1; h(0x8012700C)=0; w(a0+0x10)=0x80124000; w(0x80124000)=0; h(0x8012100E)=0x0A0D,0x160D,0x0A0C,0x0A10,0x0A11,0x0A05; h(0x80121016)=0,5,0xB,0x14; h(0x8012101A)=0,2,3,0xA,0xB,0x14; w(0x80121000)=0x80125000,0; w(0x80125018)=0x80126000; h(0x80126000)=1,5"]
   - [room_m0350i, func_80196F2C, "a0=1,2,0,3;h(a1+0xE)=0,1;h(0x800942EC)=0x7000,0,0xFFF0"]
   - [room_m0350i, func_80196F2C, "h(0x8019A85C)=4,-1,2,0,3;a0=1;h(a1+0xE)=0;h(0x800942EC)=0x7FFF;r(0x8019721C)=0"]
 # Matched ovl_0457 leaves whose CD-status busy-waits no seeded mock exits:
@@ -149,20 +139,9 @@ inputs:
   - [room_m0318i, func_80192A7C, "a0=1;a1=0x80130000;w(0x80130008)=0,0x1000,0xFFFFF000;w(0x800E27EC)=0x1F,0x20,0x21,0x45,0x46,0x47,0xFFFFFFFF,0xFFFFFFFE,0x80000000,0x7FFFFFFF,0x1E,0x0"]
   - [room_m0318i, func_80192A7C, "a0=2;a1=0x80130000"]
   - [room_m0318i, func_80192A7C, "a0=3,4,0xFFFFFFFF,0x80000000,0x7FFFFFFF,5"]
-  - [room_m0318i, func_80193638, "a0=1;w(0x800F32D0)=0x80150000;w(0x800E2368)=0x80150400;w(0x8009D254)=0x80150500;w(0x80150500)=0x80150600;w(0x80150218)=0x80150300;w(0x80150008)=0x80150100;w(0x80150100)=0x80150200;w(0x800E27EC)=0,5,6,-6,-5,0x27,0x28,0x2B,0x2C,0x30,0x3F,0x40,0x41;w(0x80150200)=0x01000000,0x02000000,0x41000000;w(0x8015040C)=0x100,0"]
-  - [room_m0318i, func_80193638, "a0=0;w(0x800F32D0)=0x80150000;w(0x800E2368)=0x80150400;w(0x8009D254)=0x80150500;w(0x80150500)=0x80150600;w(0x80150218)=0x80150300;w(0x80150008)=0x80150100,0;w(0x80150100)=0x80150200,0;w(0x80150300)=1,0;w(0x8015040C)=0x100,0;w(0x800B0E64)=0,5"]
-  - [room_m0318i, func_80193638, "a0=-1,3"]
-  - [room_m0318i, func_80193638, "a0=2"]
   - [room_m0432i, func_801957CC, "a0=0,1,2,3;h(a1+0x10)=0,1,2;h(a1+0x12)=0,5,0x1e,0x1f,-3,0x7ff0,0x20,0xb,0x17"]
-  - [room_m0318i, func_80194164, "a0=0;w(0x800F32D0)=0x80100000;w(0x80100008)=0x80100100;w(0x80100100)=0x80100200;w(0x80100218)=0x80100300;w(0x800E2368)=0x80100400;w(0x8009D254)=0x80100500;w(0x80100500)=0x80100600;w(0x80100200)=0x01000000;w(0x80100300)=1,2,0;w(0x8010040C)=0x100,0;w(0x800B0E64)=0x80100700,0"]
-  - [room_m0318i, func_80194164, "a0=1;w(0x800F32D0)=0x80100000;w(0x80100008)=0x80100100;w(0x80100100)=0x80100200;w(0x80100218)=0x80100300;w(0x800E2368)=0x80100400;w(0x8009D254)=0x80100500;w(0x80100500)=0x80100600;w(0x800E27EC)=0x10,0x27,0x28,0x35;w(0x80100200)=0x01000000,0x02000000;w(0x8010040C)=0x100,0"]
-  - [room_m0318i, func_80194164, "a0=-1,3,2,0x100"]
   - [room_m0318i, func_8019646C, "a0=1,2;h(a1+0x10)=0,1;h(a1+0x12)=0,1,2,0x1F,0x20,0x21,0x27,0x28,3;h(0x800F336C)=4,0;w(0x800F3428)=1,0"]
   - [room_m0318i, func_8019646C, "a0=0,1,2,3;h(a1+0x10)=2,0xFFFF,5;h(a1+0x12)=1,0x7FFF,0x8000,0xFFFF,0x20"]
-  - [room_m0318i, func_80192ED4, "a0=0;a1=0x80130000;a2=0x80120000;w(0x800F33E0)=0x80150000;w(a2+0)=5,0x105;w(a2+4)=7;w(0x8009D20C)=0x80110000,0;w(0x8009D254)=0x80110000,0x80110300;w(0x80110000)=0x80110100,0;w(0x80110004)=0,0x80110200;w(0x80110200)=0x80110100;w(0x80110204)=0;h(0x8011020C)=0x0507;w(0x80110110)=1,0,0xFFFFFFFF;h(0x8011000C)=0x0507,0x0705,0x0505,0x0707"]
-  - [room_m0318i, func_80192ED4, "a0=1;a1=0x80130000;w(0x800F33E0)=0x80150000;w(0x80130008)=0,0x400,0xFFFFF000;w(0x8013000C)=0x1000,0xFFFFF000,5,-5,0;w(0x800E27EC)=0x1F,0x32,0x33,0x49,0x4A,0xFFFFFFFF;r(0x800CE610)=0,0x80140000"]
-  - [room_m0318i, func_80192ED4, "a0=2;a1=0x80130000;w(0x800E27EC)=0,1,0x31,0x32,0x33,0xFFFFFFFF,0x7FFFFFFF;h(0x800E11FA)=0,3,0x7FFF;out=800CF3AC:1"]
-  - [room_m0318i, func_80192ED4, "a0=3,0xFFFFFFFF,0x7FFFFFFF,0x80000000,5"]
   - [room_m0318i, func_8019326C, "a0=1,2,0,3;h(a1+6)=0,1;h(a1+8)=0xFFF1,0x1234,7;w(0x800E27EC)=0,1,3,4,5,0x17,0x18,25,0xFFFFFFF0;w(0x800F3428)=1,0;h(0x800F336C)=4,0"]
   - [room_m0404i, func_80193A6C, "a0=0,1,2,3,-1; w(0x800E27EC)=0,1,3,4,5,7; h(0x800E11EA)=0,1,2"]
   - [room_m0318i, func_80196820, "a0=0,1,2,3,-1;w(0x800E27EC)=2,8,5,9"]
@@ -351,16 +330,13 @@ inputs:
   - [room_m0188i, func_801951EC, "a0=0,1,2,3; h(a1+0x8)=0,1,6,-1; w(0x800E27EC)=0,1,4; w(0x800F32D0)=0x80180000; w(0x80180008)=0x80180100,0; w(0x80180100)=0x80180200,0; w(0x80180218)=0x80180300; w(0x80180300)=1,2; w(0x800E2368)=0x80180400; w(0x8018040C)=0x100,0; w(0x800F33E0)=0x80180500; out=800CE870:2,800CE9D4:2,800CFB7C:2"]
   - [room_m0188i, func_801955A0, "a0=1,2,0; h(a1+0x10)=0,1,2; h(a1+0x12)=0,1,15,16,23,24,-3; h(a1+0x8)=0,127,-129,300; h(a1+0xC)=0,-64,255; h(a1+0x2)=0,-200,300; h(a1+0xA)=0,7,-9; h(0x800942EC)=0,-100; w(0x800E27EC)=1,7,36; h(0x800F336C)=4,1; w(0x800F3428)=1,0; out=800CF3AC:1"]
   - [room_m0188i, func_80195A14, "a0=1,0,2,3; w(0x800E27EC)=0,1,2,3,47,48,49,59,60,61; w(0x800F33E0)=0x80180000; w(0x800F32D0)=0x80180100; out=800CE870:2"]
-  - [room_m0245i, func_801933EC, "a0=1,2,0,3; h(a1+0xA)=0,1,15,16,-3; h(a1+0xC)=0,5,-9; h(a1+0xE)=0,-64,63; h(a1+0x2)=0,-200,300; w(0x800E27EC)=0,1,7; h(0x800F336C)=4,1; w(0x800F3428)=1,0; w(0x800BCFA4)=0x80180600"]
   # m0245i beam mains: a1 pinned to 0x80180800 (a random d pointer can land in the overlay code the retail interpreter runs; d[0] stores then rewrite it).
   - [room_m0245i, func_8019368C, "a0=0,1,2,3; a1=0x80180800; h(a1+0x0)=0,8,127,128,-8; w(0x800E27EC)=0,1,2,3,47,48; w(0x800F33E0)=0x80180000; w(0x800F32D0)=0x80180100; h(0x800F336C)=4,1; w(0x800F3428)=1,0; w(0x800BCFA4)=0x80180600; out=800CE8F0:3,800CF3AC:1"]
-  - [room_m0245i, func_80194C54, "a0=1,2,0,3; h(a1+0xA)=0,1,15,16,-3; h(a1+0xC)=0,5,-9; h(a1+0xE)=0,-64,63; h(a1+0x2)=0,-200,300; w(0x800E27EC)=0,1,7; h(0x800F336C)=4,1; w(0x800F3428)=1,0; w(0x800BCFA4)=0x80180600"]
   - [room_m0245i, func_80194EF4, "a0=0,1,2,3; a1=0x80180800; h(a1+0x0)=0,8,127,128,-8; w(0x800E27EC)=0,1,2,3,47,48; w(0x800F33E0)=0x80180000; w(0x800F32D0)=0x80180100; h(0x800F336C)=4,1; w(0x800F3428)=1,0; w(0x800BCFA4)=0x80180600; out=800CE8F0:3,800CF3AC:1"]
   - [room_m0245i, func_80192500, "a0=1,2,0; h(a1+0x14)=0,1,2,3; h(a1+0x16)=0,1,3,12,13,19,20,23,24; h(a1+0xE)=0,1,15; h(a1+0x6)=0,1; h(a1+0x10)=0,59,60; w(0x800E27EC)=0,1,2,3,31,32; w(0x800F32D0)=0x80180000; w(0x80180008)=0x80180100; w(0x80180100)=0x80180200; w(0x80180200)=0x01000000,0x11000000; w(0x800E2368)=0x80180300; w(0x8018030C)=0x100,0; w(0x8009D254)=0x80180400; w(0x80180400)=0x80180500; h(0x800F336C)=4,1; w(0x800F3428)=1,0; w(0x800BCFA4)=0x80180600; out=800CE9D4:2,800CFAA8:2,800CE870:2,800CFB7C:2"]
   - [room_m0245i, func_80193D7C, "a0=1,2,0; h(a1+0x14)=0,1,2,3; h(a1+0x16)=0,1,3,12,13,19,20,23,24; h(a1+0xE)=0,1,15; h(a1+0x6)=0,1; h(a1+0x10)=0,59,60; w(0x800E27EC)=0,1,2,3,31,32; w(0x800F32D0)=0x80180000; w(0x80180008)=0x80180100; w(0x80180100)=0x80180200; w(0x80180200)=0x01000000,0x11000000; w(0x800E2368)=0x80180300; w(0x8018030C)=0x100,0; w(0x8009D254)=0x80180400; w(0x80180400)=0x80180500; h(0x800F336C)=4,1; w(0x800F3428)=1,0; w(0x800BCFA4)=0x80180600; out=800CE9D4:2,800CFAA8:2,800CE870:2,800CFB7C:2"]
   - [room_m0273i, func_80197BBC, "a0=0,1,2; w(0x800F32D0)=0x80180000; w(0x80180008)=0x80180100; w(0x80180100)=0x80180200; w(0x80180218)=0x80180300; w(0x80180300)=1,2; w(0x8018010C)=0xD0000,0xC0000; h(0x80180116)=0,1,5,9,14,20,40; h(0x8018011A)=0,3,30; w(0x80180338)=0x80180400; w(0x8009D254)=0x80180500; h(0x8019AF5A)=0,1; h(0x8019AF5C)=1,7; h(0x8019AF56)=0,2; h(0x8019AF64)=2,10"]
   - [room_m0273i, func_8019665C, "a0=1,2,0; a1=0x80180800; h(0x80180806)=0,1,7,8; h(0x80180802)=-200,0,300; h(0x80180812)=0,40; h(0x80180816)=0,1; h(0x800942EC)=0,100; h(0x8019AF62)=-500,500; h(0x8019AF54)=0,3; w(0x8009D254)=0x80180A00; w(0x80180BFC)=0,0x30,0x500; w(0x80180C04)=0,0x40; w(0x80180A00)=0x80180E00; w(0x800F32D0)=0x80180000; w(0x80180008)=0x80180100; w(0x80180100)=0x80180200,0; h(0x800F336C)=4,1; w(0x800F3428)=1,0; out=800CFB7C:2:8"]
-  - [room_m0273i, func_80192838, "a0=0x80180800; w(0x80180808)=0x80180100; h(0x8018084A)=0,1; h(0x80180848)=0,3; w(0x8018010C)=0x0D090000,0x0D080000,0x0D100000,0x0D050000; h(0x80180116)=0,1,3,0x18,0x22,0x32,12; h(0x8018011A)=0,2,0x17,0x21,0x31,12; w(0x80180100)=0x80180200,0; w(0x80180218)=0x80180300; w(0x80180810)=0x80180340; h(0x80180814)=0,2; w(0x8009D254)=0x80180A00; w(0x80180A00)=0,0x80180E00; h(0x80180E0C)=0,5"]
   # The next three direct e21 for the matched leaves (db9ca12b src/overlays) that
   # replaced the earlier NON_MATCHING copies of the same functions.
   - [room_m0075i, func_8018F814, "a0=0,1; out=80071A44:0:16,80078CC4:0:32,800794C4:1:32"]
@@ -373,8 +349,6 @@ inputs:
   - [room_m0273i, func_801986E8, "a0=0,1,2,3; h(0x8019AFA2)=0,1; w(0x800F32D0)=0x80180000; w(0x80180008)=0x80180100; w(0x80180100)=0x80180200; w(0x8018010C)=0x100F0000,0x100E0000; h(0x8019AF96)=3,4,9; h(0x8019AF98)=2,4; w(0x800F33E0)=0x80180600; w(0x8009D254)=0x80180500"]
   - [room_m0273i, func_801981A4, "a0=1,2,0; a1=0x80180800; h(0x80180812)=0,1,0x100; h(0x80180810)=0,1; h(0x80180802)=-600,0,300; h(0x8018080A)=0,40; h(0x800942EC)=0,100; h(0x8019AFA0)=0,5; w(0x8009D254)=0x80180A00; w(0x80180BFC)=0,0x30,0x500; w(0x80180C04)=0,0x40; w(0x80180A00)=0x80180E00; w(0x800F32D0)=0x80180000; w(0x80180008)=0x80180100; w(0x80180100)=0x80180200,0; h(0x800F336C)=4,1; w(0x800F3428)=1,0; out=800CFB7C:2:8"]
   - [room_m0273i, func_80198E94, "a0=1,2,0; a1=0x80180800; w(0x800E27EC)=0,1,3,5,8,12,20,24,25,36,40; h(0x80180806)=0,1; h(0x8019AFA0)=0,3; w(0x8009D254)=0x80180A00; w(0x80180BFC)=0,0x30,0x500; w(0x80180C04)=0,0x40; w(0x80180A00)=0x80180E00; w(0x800F32D0)=0x80180000; w(0x80180008)=0x80180100; w(0x80180100)=0x80180200,0; h(0x800F336C)=4,1; w(0x800F3428)=1,0; out=800CFB7C:2:8"]
-  - [room_m0231i, func_80193650, "a0=1,2,0; a1=0x80180800; a2=0x80180900; h(0x80180810)=0,1,2,3,4,5; h(0x80180812)=0,1,5,6,11,12,15,16; h(0x80180802)=-600,0,300; h(0x8018080A)=0,-3,4; h(0x800942EC)=0,100; w(0x800F33E0)=0x80180600; w(0x800E2368)=0x80180700; w(0x8018070C)=0,0x100; w(0x800F32D0)=0x80180000; w(0x80180008)=0x80180100; w(0x80180100)=0x80180200; w(0x80180200)=0x01000000,0x02000000; w(0x8009D254)=0x80180A00; w(0x80180A00)=0x80180E00; w(0x800BCFA4)=0x80180C00; h(0x800F336C)=4,1; w(0x800F3428)=1,0; out=800CFB7C:2:8"]
-  - [room_m0231i, func_80192548, "a0=1,2,0; a1=0x80180800; a2=0x80180900; w(0x800E27EC)=0,5,63,64,-3; w(0x800E2368)=0x80180700; w(0x8018070C)=0,0x100; w(0x800F32D0)=0x80180000; w(0x80180008)=0x80180100; w(0x80180100)=0x80180200; w(0x80180200)=0x01000000,0x02000000; w(0x8009D254)=0x80180A00; w(0x80180A00)=0x80180E00; h(0x800F336C)=4,1; w(0x800F3428)=1,0"]
 # pe-e21dir 2026-10-21 (docs/evidence/e21-directed-20261021/REPORT.md): directed inputs for the seven
 # generated TUs that ran 0 seeds under --min-ok 4 --max-seeds 512 (docs/port/NATIVE_COMPLETION.md,
 # 'Still 0 seeds with 512').  Each line is its own spec and runs the full seed count (default 6); the

@@ -1,0 +1,63 @@
+#ifndef PE_PLAT_STATE_H
+#define PE_PLAT_STATE_H
+#include <stdint.h>
+
+uint16_t pe_plat_callback_state(void);
+int32_t pe_plat_video_mode(void);
+int32_t pe_plat_pad_initialized(void);
+uint32_t pe_plat_video_set_mode(uint32_t mode);
+uint8_t pe_plat_graph_debug(void);
+void pe_plat_pad_set_initialized(uint32_t value);
+int pe_plat_counter_get(int counter);
+int pe_plat_counter_reset(int counter);
+int pe_plat_counter_start(unsigned int counter);
+int pe_plat_counter_stop(unsigned int counter);
+int pe_plat_counter_setup(unsigned short counter, short target, int flags);
+void pe_plat_spu_set_callback(int callback);
+void pe_plat_spu_register_irq(int callback);
+void pe_plat_spu_register_dma_callback(uint32_t callback);
+void pe_plat_spu_shutdown(void);
+int pe_plat_spu_set_irq_callback(int callback);
+int pe_plat_spu_set_transfer_mode(int mode);
+uint16_t pe_plat_interrupt_mask_read(void);
+int pe_plat_gpu_status_read(void);
+void pe_plat_gpu_control_write(unsigned int command);
+unsigned char pe_plat_gpu_control_cached(int index);
+unsigned int pe_plat_gpu_query(unsigned int query);
+int pe_plat_gpu_transfer_words(uint32_t source, int count);
+void pe_plat_spu_dma_priority(void);
+void pe_plat_spu_dma_priority_enabled(void);
+int pe_plat_spu_address_value(unsigned int index, int mode);
+int pe_plat_spu_set_address_units(int index, unsigned int address);
+uint32_t pe_plat_spu_set_transfer_address(uint32_t address);
+void pe_plat_spu_store_value(int index, unsigned int value, int shift_mode);
+void pe_plat_spu_set_dma_control_priority(int mode);
+void pe_plat_spu_copy_voice_field(unsigned int index, uint32_t dest);
+void pe_plat_spu_set_pair(uint16_t left, uint16_t right);
+void pe_plat_spu_set_common_attributes(uint32_t attrs);
+void pe_plat_spu_voice_volume(int voice, uint16_t left, uint16_t right,
+                              int16_t left_mode, int16_t right_mode);
+int pe_plat_spu_set_control_level(int level);
+int pe_plat_spu_set_reverb_enabled(int mode);
+int pe_plat_spu_set_control_bit(int mode);
+void pe_plat_spu_write_io(uint32_t source, uint32_t size);
+int pe_plat_spu_initialize(int mode);
+void pe_plat_spu_wait_cycles(void);
+int pe_plat_spu_configure_heap(int count, uint32_t buffer);
+int pe_plat_spu_heap_contains(uint32_t address);
+int pe_plat_spu_heap_contains_raw(uint32_t address);
+uint32_t pe_plat_spu_write(uint32_t source, uint32_t size);
+uint32_t pe_plat_spu_read(int guest_destination, unsigned int size);
+
+/* Canonical guest-name prototypes for the bindings above (generated
+ * from the pe_plat prototypes; tools read callee signatures from these). */
+/* The SPU leaves re-derived clean-room (state60a) bind in pe_plat/spu_a.h; users of these guest
+ * names keep seeing the bindings through this include. */
+#include "pe_plat/spu_a.h"
+/* bindings for the state60a rows 14-26 leaves (clean-room provider pe_plat2_spu_b.c) */
+#include "pe_plat/spu_b.h"
+/* The cdgen44 SPU / stream leaves (cdx-spu) bind in pe_plat/cdx_spu.h. */
+#include "pe_plat/cdx_spu.h"
+/* The SPU data upload family (800850F4/C0, 80085174/98) binds in pe_plat/spu_upload.h. */
+#include "pe_plat/spu_upload.h"
+#endif

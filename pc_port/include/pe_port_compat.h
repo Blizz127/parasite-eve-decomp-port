@@ -6,10 +6,22 @@
 
 #include "psx_compat.h"
 #include "pe_plat/bios_rand.h"   /* BIOS rand/srand -> pe_plat names */
+#include "pe_plat/bios_event.h"  /* BIOS event services -> pe_plat names */
+#include "pe_plat/bios_intrp.h"  /* BIOS C(02h)/C(03h) interrupt-chain services -> pe_plat names */
+#include "pe_plat/bios_card.h"   /* BIOS card services -> pe_plat names */
 #include "pe_plat/bios_sys.h"    /* BIOS exit/FlushCache/ChangeClear* -> pe_plat names */
 #include "pe_plat/gpu_status.h"  /* GetODE -> pe_plat name */
 #include "pe_plat/gpu_area.h"    /* SetTexWindow/SetDrawArea -> pe_plat names */
+#include "pe_plat/gpu_timeout.h" /* GPU wait timeout (0x80077404) -> pe_plat name */
+#include "pe_plat/gpu_dma_queue.h" /* GPU queue pump/wait (0x80077294) -> pe_plat name */
+#include "pe_plat/gpu_drawsync.h" /* DrawSync (0x80074DC0) -> pe_plat name */
+#include "pe_plat/gpu_dma_start.h" /* GPU DMA start (0x80076B98) -> pe_plat name */
+#include "pe_plat/gpu_putdispenv.h" /* PutDispEnv (0x800755F0) -> pe_plat name */
+#include "pe_plat/gpu_resetgraph.h" /* ResetGraph (0x80074A44) -> pe_plat name */
+#include "pe_plat/gpu_swap.h" /* GPU enqueue/immediate issue (0x80076C34) -> pe_plat name */
 #include "pe_plat/irq_callback.h" /* ResetCallback/InterruptCallback -> pe_plat names */
+#include "pe_plat/pad.h"          /* PadGetState -> pe_plat name */
+#include "pe_plat/cdx_save.h"     /* PadStartCom wrapper / PadInitDirect -> pe_plat_cdxsave_ */
 
 int func_801216C4(int mode, pe_addr_t buffers);
 void func_801223A8(int mode);
@@ -59,15 +71,15 @@ void func_8006E60C(void);
 
 /* ── func_8003E610 callees ─────────────────────────────────────────── */
 /* All ten callees are now REAL implementations (Phase 6E-A batch 1):
- * func_80073C94/func_80072714/func_80072724  — pe_libetc.c
+ * func_80073C94/func_80072714/func_80072724  — pe_plat_irq_callback.c / pe_plat2_cdx_etc.c
  * func_80074924/749D8/74A44/74BB8            — pe_libgpu.c
- * func_8007D054                              — pe_libsnd.c
- * func_80077F7C/func_80079004/func_80079024  — pe_gte.c
+ * func_8007D054                              — pe_plat2_cdx_spu.c (pe_libsnd.c deleted)
+ * func_80077F7C  — pe_plat_gte_init.c (clean-room);  func_80079004/func_80079024 — pe_plat_gte_regs.c
  * func_800409B4                              — pe_libcard.c
  * func_800844E4/func_80082534                — pe_save.c
  * func_8007EC14/func_8007ED58/func_8007F72C/func_8007F778/
  * func_8007FBF0/func_80080CC8/func_8007F7A8  — pe_libcd.c
- * func_8003E754/func_8003E944                — game/boot/*.c          */
+ * func_8003E754/func_8003E944                — game/boot/ sources       */
 #include "pe_sdk.h"
 
 /* ── func_8006A5BC callees ─────────────────────────────────────────── */
@@ -90,7 +102,7 @@ extern void func_8003E91C(void);
 extern void func_80036F7C(void);
 
 /* func_80073D24 is now a REAL SDK implementation (Phase 6E-B6):
- * pe_libetc.c — VBlank callback slot-4 setter with previous-handler
+ * pe_plat2_cdx_etc.c — VBlank callback slot-4 setter with previous-handler
  * return, guest-table backed (pe_callback.h).
  * func_800371A4 is now a REAL translation (Phase 6E-B7):
  * game/boot/func_800371A4_port.c — 3-word $gp-relative byte setter.
@@ -691,7 +703,7 @@ extern void func_80035C84(pe_addr_t actor);
 extern void func_8003999C(pe_addr_t actor, pe_addr_t table, pe_addr_t codep);
 extern void func_8007136C(pe_addr_t actor, pe_addr_t codep);
 extern void func_800710A4(pe_addr_t actor, pe_addr_t codep);
-extern void func_80078934(pe_addr_t matrix, pe_addr_t src, pe_addr_t dst);
+extern pe_addr_t func_80078934(pe_addr_t matrix, pe_addr_t src, pe_addr_t dst);
 extern void func_8002F76C(pe_addr_t actor);
 extern void func_80035558_walk_cut(void);
 extern void func_8001AE40(pe_addr_t actor);
@@ -1057,7 +1069,8 @@ extern void func_800334AC(void);
 /* Phase 6E-B54I: GPU primitive-builder leaves of func_80030894 and the
  * two add/sort wrappers, all REAL translations with full word-decode
  * headers (game/boot/func_80077*_port.c, func_8005DADC_port.c,
- * func_80037{0DC,140}_port.c, platform/func_800719E4_port.c):
+ * func_80037{0DC,140}_port.c; func_800719E4 is the clean-room
+ * platform/pe_plat2_bios_exit.c host contract):
  *   func_80077A64  GetTPage(tp, abr, x, y) value builder (pure)
  *   func_80077AA4  CLUT value builder, (y<<6)|((x>>a4)&0x3F), &0xFFFF
  *   func_80077B04  SetSemiTrans — code byte bit 1 set/clear
@@ -1068,8 +1081,8 @@ extern void func_800334AC(void);
  *   func_8005DADC  *(u32*)0x800A8030 + 0x800A8028 + (a0<<3)
  *   func_800370DC  add/sort wrapper (draw-mode + setSprt + append)
  *   func_80037140  add/sort wrapper (draw-mode + SetTile + append)
- *   func_800719E4  BIOS B(38h) CD-mode trampoline (fail path; collapsed
- *                  with recorded justification, pe_libcd.c precedent) */
+ *   func_800719E4  BIOS B(38h) exit: silent host no-op returning 0
+ *                  (documented host contract, not a retail translation) */
 extern int func_80077A64(int tp, int abr, int x, int y);
 extern int func_80077AA4(int a0, int a1);
 extern void func_80077B04(pe_addr_t pe_a0, int a1);
@@ -1115,16 +1128,16 @@ void PE_RotMatrix794C4_values(const int16_t angles[3], int16_t out[9]);
 int32_t PE_Printf_Guest(pe_addr_t fmt, uint32_t a1, uint32_t a2, uint32_t a3, uint32_t a4, uint32_t a5, uint32_t a6, uint32_t a7);
 /* host-replacement: func_8010BF94 (Psy-Q libpress DecDCTBufSize in ovl_039F;
  * guest bitstream -> its first halfword).  The credits overlay (ovl_0457)
- * calls it; implemented in platform/pe_libpress.c, no func_8010BF94 is
- * defined. */
+ * calls it; implemented in platform/pe_plat2_press_dct.c (declared in
+ * pe_plat/press_dct.h), no func_8010BF94 is defined. */
 uint32_t PE_DecDCTBufSize_Guest(pe_addr_t bs);
 /* host-replacement: func_8010C86C (Psy-Q libpress DecDCTvlcSize, handwritten
  * asm in ovl_039F: the VLC output bound [0x8011EB8C] becomes size << 1, or
- * 0xFFFFFF for size <= 1; returns the previous bound).  platform/pe_libpress.c. */
+ * 0xFFFFFF for size <= 1; returns the previous bound).  platform/pe_plat2_press_dct.c. */
 int32_t PE_DecDCTvlcSize_Guest(uint32_t size);
 /* host-replacement: func_8010C078 (Psy-Q libpress DecDCToutSync in ovl_039F;
  * mode != 0: MDEC1 status bit 24; mode 0: wait for DMA1, -1 on timeout).
- * platform/pe_libpress.c. */
+ * platform/pe_plat2_press_dct.c. */
 int32_t PE_DecDCToutSync_Guest(int32_t mode);
 
 void func_800783E4(pe_addr_t a, pe_addr_t b, int32_t wa, int32_t wb, pe_addr_t out);
@@ -1523,9 +1536,7 @@ extern int func_800825C0(uint32_t port);
 extern uint32_t func_80082680(uint32_t port,int32_t info,int32_t index);
 extern void func_800835A4(pe_addr_t pe_arg0, unsigned int arg1, unsigned char arg2);
 extern void func_80082974(uint32_t port,pe_addr_t motors,uint32_t count);
-extern int func_80083BB8(pe_addr_t record,pe_addr_t alignment);
 extern int func_800828F4(uint32_t port,pe_addr_t alignment);
-extern int func_80083D04(pe_addr_t record,uint32_t mode,uint32_t lock);
 extern int func_8008292C(uint32_t port,uint32_t mode,uint32_t lock);
 
 #endif

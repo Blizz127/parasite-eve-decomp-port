@@ -21,20 +21,36 @@
 #define PE_SDK_H
 
 #include <stdint.h>
+#include "pe_plat/cdhost.h"   /* the six CD host entries (clean-room implementations; binds func_8007AAB4/B010/B558/BF44/C564/CEAC) */
 #include "pe_guest_ram.h"
 #include "pe_plat/cd.h"
 #include "pe_plat/state.h"
+#include "pe_plat/ctl.h"
+#include "pe_plat/cdx_save.h"
+#include "pe_plat/cdx_stream.h"
 #include "pe_plat/gpu_address.h"
+#include "pe_plat/gpuaddr.h"
 #include "pe_plat/gpu_primitive.h"
+#include "pe_plat/gpuenv.h"
+#include "pe_plat/gpupkt.h"
+#include "pe_plat/cdx_etc.h"
+#include "pe_plat/cdx_dsread.h"
 #include "pe_plat/gte.h"
 #include "pe_plat/libc.h"
 #include "pe_plat/bios_file.h"
+#include "pe_plat/bios_card.h"
 #include "pe_plat/bios_string.h"
 #include "pe_plat/bios_rand.h"
+#include "pe_plat/bios_event.h"
+#include "pe_plat/bios_intrp.h"
 #include "pe_plat/bios_sys.h"
 #include "pe_plat/gpu_status.h"
 #include "pe_plat/gpu_area.h"
 #include "pe_plat/irq_callback.h"
+#include "pe_plat/mdec_callback.h"
+#include "pe_plat/press.h"
+#include "pe_plat/pad.h"
+#include "pe_plat/audio.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -58,6 +74,7 @@ int func_8007BAC0(void);
 void func_800812F4(unsigned int value);
 void func_8007FE24(void);
 void func_800800F4(void);
+int pe_plat_cd_initialize_device_host(void);
 int func_8007BBFC(void);
 void func_8007FA2C(void);
 void func_8007E5C4(void);
@@ -65,7 +82,7 @@ void func_8007E964(uint32_t status, pe_addr_t response);
 void func_80080164(uint32_t status, pe_addr_t response);
 void func_8007EB88(uint32_t sequence, uint32_t status, pe_addr_t response);
 void func_8007E704(uint32_t status, pe_addr_t response);
-/* Address-keyed data-ready callback dispatcher owned by cd_stream_port.c.
+/* Address-keyed data-ready callback dispatcher (platform/pe_plat2_cdx_stream_seams.c).
  * Retail dispatches D_8009AFB8 / D_8009AFB4 / D_800A36A4 / D_800B8AB4
  * through indirect calls; the translated-tree targets are native leaves, so
  * every poll loop that consumes func_8007AAB4 events (7C13C, 7B010, 7B558,
@@ -151,12 +168,7 @@ void PE_GTE_WriteCtrl(uint32_t reg, uint32_t value);
 void PE_GTE_Command(uint32_t cmd);
 
 /* ── memory-card BIOS / libcard (pc_port/platform/pe_bios_card.c) ──── */
-int  func_800726F4(uint32_t handle);                 /* B(0Bh) TestEvent */
-int  func_8007DD44(uint32_t chan);                   /* A(ABh) _card_info */
-int  func_8007DD54(uint32_t chan);                   /* A(ACh) _card_load */
-void func_8007DD74(pe_addr_t chan);                  /* _new_card + sector-3Fh write (generated TU) */
-void func_8007DDC4(pe_addr_t chan);                  /* B(50h) allow_new_card */
-int  func_8007DDB4(pe_addr_t chan, int sector, int src); /* B(4Eh) */
+int  func_8007DD74(pe_addr_t chan);                  /* _card_clear: _new_card + sector-3Fh write (pe_plat_card_clear.c) */
 int  func_80072734(pe_addr_t name, uint32_t mode);   /* B(32h) open */
 int  func_80072744(int fd, int32_t offset, int whence); /* B(33h) lseek */
 int  func_80072754(int fd, pe_addr_t dst, int32_t length); /* B(34h) read */
@@ -167,10 +179,9 @@ pe_addr_t PE_Bios_FirstFile(pe_addr_t pattern, pe_addr_t dir); /* B(42h) */
 pe_addr_t func_80072794(pe_addr_t dir);              /* B(43h) nextfile */
 int  func_800727A4(pe_addr_t name);                  /* B(45h) delete */
 
-/* ── libetc (pc_port/platform/pe_libetc.c) ──────────────────────────── */
+/* ── libetc (platform/pe_plat2_cdx_etc.c, host seams in pe_plat2_cdx_etc_seams.c) ── */
 void func_80073C74(uint32_t flag); /* BIOS ChangeClearPAD */
 uint32_t func_80073C84(uint32_t counter,uint32_t flag); /* ChangeClearRCnt,0..3 */
-pe_addr_t func_800740D0(uint32_t source, pe_addr_t handler);
 void func_800726C4(void);            /* BIOS A0(44h) FlushCache host adapter */
 int  PE_Irq_LockDepth(void);         /* diagnostic: current critical depth */
 
@@ -211,6 +222,11 @@ int  PE_Event_Test(int handle);
 int  PE_Event_Disable(int handle);
 int  PE_Event_Close(int handle);
 int  PE_Event_UnDeliver(uint32_t cls, uint32_t spec);
+/* BIOS B(07h) DeliverEvent host model (pe_plat2_cdx_etc_seams.c). */
+void PE_Event_Deliver(uint32_t cls, uint32_t spec);
+/* Card events: run the EvMdINTR handler, or mark the event for TestEvent
+ * (pe_bios_card.c). */
+void PE_BiosCard_Deliver(uint32_t cls, uint32_t spec);
 int  PE_Event_SpuDmaEnabled(void);
 int  PE_Event_DeliverSpuDma(void);
 int  PE_Event_ConsumeSpuDma(int handle);
@@ -227,14 +243,13 @@ pe_addr_t func_80074924(pe_addr_t env, int x, int y, int w, int h); /* SetDefDra
 pe_addr_t func_800749D8(pe_addr_t pe_env, int x, int y, int w, int h); /* SetDefDispEnv */
 int       func_80074A44(int mode);   /* ResetGraph */
 unsigned char func_80074BB8(unsigned char a0);  /* SetGraphDebug */
-pe_addr_t func_80075424(pe_addr_t env); /* PutDrawEnv */
-void      func_800754E4(pe_addr_t ot, pe_addr_t env); /* DrawOTagEnv software */
+#include "pe_plat/gpuprim.h" /* PutDrawEnv / DrawOTagEnv (clean-room) */
 
-/* ── libsnd (pc_port/platform/pe_libsnd.c) ──────────────────────────── */
+/* ── libsnd (clean-room pe_plat2_cdx_spu.c / pe_plat2_spu_upload.c; the translated pe_libsnd.c is deleted) ──────────────────────────── */
 void func_8007D054(void);            /* SsInit wrapper (tail-call 7D074(0)) */
 void func_8007D15C(void);            /* SPU IRQ event install */
 
-/* ── streaming (pc_port/platform/pe_stream.c) ───────────────────────── */
+/* ── streaming (clean-room pe_plat2_cdx_spu.c; stream commands in pe_stream_commands.c) ─────── */
 void func_80085644(void);            /* streaming bring-up */
 void func_80086FF8(void);            /* stream command 0xF0 */
 void func_80087024(void);            /* stream command 0xF1 */
@@ -244,18 +259,18 @@ void func_8008D140(pe_addr_t attributes); /* masked SPU mode registers */
 void func_8008CB54(uint32_t mode); /* SPU reverb mode transition */
 
 /* ── libcard (pc_port/platform/pe_libcard.c) ────────────────────────── */
-void func_800409B4(void);            /* InitCARD + StartCARD */
+void func_800409B4(void);            /* game-class func_800409B4 (MemCard init manager; not libcard — see pe_libcard.c header) */
 
-/* ── libcd (pc_port/platform/pe_libcd.c) ────────────────────────────── */
+/* ── libcd (pc_port/platform/pe_plat2_cd_state.c) ────────────────────────────── */
 int  func_8007EC14(void);            /* CdInit */
 int  func_8007ED58(void);            /* Cd reset + state clear (returns 1) */
 int  func_8007FBF0(int idx);         /* CdStatus lane getter D_8009B574[idx] */
 int  func_8007F72C(void);            /* CdReady */
 int func_8007F778(void);            /* CdReady queue-depth getter D_800A3608 */
 void func_800870F0(unsigned int a0);
-void func_8010BD4C(pe_addr_t dst, uint32_t count);
-int  func_8010C89C(uint32_t a0, pe_addr_t a1, pe_addr_t a2,
-                   uint32_t a3); /* VLC frame decoder; a3 dead */
+#include "pe_plat/mdec_expand.h"
+#include "pe_plat/mdec_io_host.h"
+#include "pe_plat/vlc_frame.h" /* func_8010C89C: libpress VLC frame decoder (bounded/resumable adapter) */
 typedef struct PeC89CTelemetry {
     uint32_t a0;                 /* entry cursor (0 = resume) */
     pe_addr_t a1;                /* entry arena */
@@ -279,12 +294,12 @@ int func_80080DC4(int command,pe_addr_t param,pe_addr_t response);
 int func_8007BF44(unsigned int a0,unsigned int a1);
 int  func_80080D5C(int command, pe_addr_t param, pe_addr_t result);
 /* 1 when a CD provider serves XA-ADPCM streaming through the libcd queue
- * (Setfilter, ReadS in XA mode, GetlocP, Stop); see pe_libcd.c. */
+ * (Setfilter, ReadS in XA mode, GetlocP, Stop); see pe_plat2_cd_state.c. */
 int PE_Cd_XaServiceAvailable(void);
-/* 1 when the active disc has the file a guest name string names (pe_libcd.c). */
+/* 1 when the active disc has the file a guest name string names (pe_plat2_cd_state.c). */
 int PE_Cd_FilePresent(pe_addr_t guest_name);
 /* Mid-game register-level device attachment for a CD-XA consumer: the two
- * hooks host-mode DsInit skips, saved and restored (game/boot/cd_stream_port.c). */
+ * hooks host-mode DsInit skips, saved and restored (platform/pe_plat2_cdx_stream_seams.c). */
 typedef struct { pe_addr_t irq2, vsync0; int attached; } PeCdAttach;
 int  PE_Cd_AttachDevice(PeCdAttach *saved);
 void PE_Cd_DetachDevice(const PeCdAttach *saved);
@@ -316,6 +331,7 @@ int func_8007C2A0(int a0);
  * a PS1 function pointer is a 32-bit guest code address (pe_guestcode.h). */
 pe_addr_t func_8007A4BC(pe_addr_t callback);
 void func_8007A8EC(unsigned int value);
+void pe_plat_cd_shutdown_stream_host(void);
 void func_8007A2A4(void);
 void func_8007C394(uint32_t sector); /* stream-record index update */
 int  func_8007F0C8(uint32_t mode, pe_addr_t loc, int count, uint32_t a3,
@@ -324,14 +340,18 @@ int  func_8007E8F4(void);            /* completion-queue predicate */
 int  func_8007FB44(uint32_t cmd, uint32_t data); /* completion-dispatch */
 unsigned short func_80073DE8(void);  /* D_800945E6 halfword getter */
 void func_8007B9EC(void);            /* CD latch block */
+int  func_80081D74(int a0, int a1);   /* DsStartReadySystem (pe_plat_cd_gen2.c, clean-room) */
+int  func_8007FCBC(int a0, int a1);   /* libcd 0x8007FCBC (hand port, misc_hi_port.c) */
+/* libcard slot-table callback dispatch (absent_cd_port.c cd_icall): native
+ * code for known targets, else the guest-code registry / loud boundary. */
+uint32_t PE_Card_ICall(const char *slot, pe_addr_t fn, unsigned arity,
+                       uint32_t a0, uint32_t a1, uint32_t a2);
 int  func_8007AAB4(void);            /* CD acknowledge-poll worker (stop) */
 int  func_8007B010(uint32_t cmdi, pe_addr_t buf); /* CD status-poll prefix */
 int  func_8007B558(uint32_t cmd, uint32_t data, pe_addr_t dst,
                    uint32_t mode);   /* CD command-issue controller */
 int  func_8007FCFC(uint32_t cmd, uint32_t data); /* CD issue wrapper */
 char *func_800719F4(char *destination, const char *source); /* BIOS A(15h) strcat */
-void func_8010BFA0(pe_addr_t command_block,uint32_t mode);
-void func_8010C01C(pe_addr_t destination,uint32_t words);
 void func_8010BE3C(int mode);         /* libpress DecDCTReset wrapper */
 
 /* ── streaming wrappers (pc_port/game/boot/, Phase 6E-B16) ────────── */

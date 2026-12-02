@@ -4,10 +4,14 @@
 This test-only MIPS runner reads instructions from the original executable.
 It executes 33A40, 34104, 334AC, 438E0 and 77AC4, including AddPrim's
 unaligned accesses, rather than reconstructing HUD formulas in Python.
+The instruction model relies on assertions and must not run with Python -O.
 """
 from pathlib import Path
 import hashlib
 import struct
+
+if not __debug__:
+    raise RuntimeError("pe_battle_hud_oracle requires Python assertions; do not use -O")
 
 ROOT = Path(__file__).resolve().parents[2]
 CASES = [
@@ -30,7 +34,33 @@ def signed(n):
     return n - 0x100000000 if n & 0x80000000 else n
 
 
-def execute(ram, entry, args=(), *, stop_at=(), initial_regs=None, initial_cop_control=None, initial_cop_data=None, bios_seed=1, instruction_budget=100000, strict_gte_flags=False, final_gte=None, visited_pcs=None, scratchpad=None):
+class MipsBreak(AssertionError):
+    """A BREAK instruction was reached (the R3000 raises an exception; the oracle cannot continue).
+    Subclasses AssertionError so callers that treat any unsupported instruction as an assertion still do."""
+
+
+def mips_div(n, d):
+    """R3000 DIV: returns (lo, hi) as unsigned 32-bit words.  Quotient truncates toward zero, remainder takes the
+    dividend's sign.  Division by zero does not trap: HI = dividend, LO = 1 if the dividend is negative else
+    0xFFFFFFFF; 0x80000000 / -1 gives LO = 0x80000000, HI = 0 (psx-spx / MIPS R3000 documentation)."""
+    n, d = signed(n), signed(d)
+    if d == 0:
+        return (1 if n < 0 else 0xFFFFFFFF), n & 0xFFFFFFFF
+    q = abs(n) // abs(d)
+    if (n < 0) != (d < 0):
+        q = -q
+    return q & 0xFFFFFFFF, (n - q * d) & 0xFFFFFFFF
+
+
+def mips_divu(n, d):
+    """R3000 DIVU: returns (lo, hi).  Division by zero gives LO = 0xFFFFFFFF, HI = dividend."""
+    n, d = n & 0xFFFFFFFF, d & 0xFFFFFFFF
+    if d == 0:
+        return 0xFFFFFFFF, n
+    return n // d, n % d
+
+
+def execute(ram, entry, args=(), *, stop_at=(), initial_regs=None, initial_cop_control=None, initial_cop_data=None, bios_seed=1, instruction_budget=100000, strict_gte_flags=False, final_gte=None, visited_pcs=None, scratchpad=None, div_zero_traps=True):
     r = [0] * 32
     r[28], r[29] = 0x8009CD70, 0x801FF000
     r[4:4+min(len(args),4)] = args[:4]
@@ -39,6 +69,7 @@ def execute(ram, entry, args=(), *, stop_at=(), initial_regs=None, initial_cop_c
     if initial_regs:
         for index, value in initial_regs.items(): r[index] = value
     hi = lo = 0
+    def d_ok(divisor): return (divisor & 0xFFFFFFFF) != 0 or not div_zero_traps
     cop_data, cop_control = [0]*32, [0]*32
     flags_valid=True
     if initial_cop_data:
@@ -66,7 +97,7 @@ def execute(ram, entry, args=(), *, stop_at=(), initial_regs=None, initial_cop_c
             cop_control[31]=flags|(0x80000000 if flags&0x7F87E000 else 0)
             flags_valid=True
             return
-        assert command in (0x118043F,0x480012,0x49E012,0x486012,0x180001,0x280030,
+        assert command in (0x118043F,0x480012,0x49E012,0x41E012,0x486012,0x180001,0x280030,
                            0x1400006,0x158002D,0x168002E,0x170000C,0x178000C,0x190003D,0x198003D,0x1A0003E,0x1A8003E), hex(command)
         def half(v): return (v&32767)-(v&32768)
         def wrap44(v): return ((v+(1<<43))&((1<<44)-1))-(1<<43)
@@ -149,13 +180,14 @@ def execute(ram, entry, args=(), *, stop_at=(), initial_regs=None, initial_cop_c
             return
         halves=struct.unpack('<10h',struct.pack('<5I',*cop_control[:5]))
         for vertex_index in range(3 if command==0x280030 else 1):
-            if command==0x49E012: vector=[half(v) for v in cop_data[9:12]]
+            if command in (0x49E012,0x41E012): vector=[half(v) for v in cop_data[9:12]]
             else: vector=struct.unpack('<4h',struct.pack('<2I',*cop_data[vertex_index*2:vertex_index*2+2]))[:3]
             mac=[]
             for row in range(3):
-                total=0 if command in (0x49E012,0x486012) else signed(cop_control[5+row])*4096
+                total=0 if command in (0x49E012,0x41E012,0x486012) else signed(cop_control[5+row])*4096
                 for j in range(3):total=accumulator(total+halves[row*3+j]*vector[j],row)
-                mac.append(signed(total//4096))
+                # psx-spx MVMVA: sf (bit 19) selects >>12 or no shift (0x41E012: sf=0)
+                mac.append(signed(total>>12 if command&(1<<19) else total))
                 cop_data[25+row]=mac[row]&0xFFFFFFFF
                 cop_data[9+row]=max(-32768,min(32767,mac[row]))&0xFFFFFFFF
                 if not -32768<=mac[row]<=32767:flags|=1<<(24-row)
@@ -222,10 +254,16 @@ def execute(ram, entry, args=(), *, stop_at=(), initial_regs=None, initial_cop_c
                 prod = r[rs] * r[rt]
                 hi, lo = prod >> 32 & 0xFFFFFFFF, prod & 0xFFFFFFFF
             elif fn == 26:
-                n, d = signed(r[rs]), signed(r[rt])
-                assert d, ('division by zero in original fixture',hex(pc),n)
-                q = (abs(n) // abs(d)) * (-1 if (n < 0) != (d < 0) else 1)
-                lo, hi = q & 0xFFFFFFFF, (n-q*d) & 0xFFFFFFFF
+                # div_zero_traps=True (default, relied on by the fixture oracles that expect the assertion):
+                # a zero divisor is a fixture error.  False: R3000 behaviour (no trap), see mips_div.
+                assert d_ok(r[rt]), ('division by zero in original fixture',hex(pc),signed(r[rs]))
+                lo, hi = mips_div(r[rs], r[rt])
+            elif fn == 27:
+                assert d_ok(r[rt]), ('division by zero in original fixture',hex(pc),r[rs])
+                lo, hi = mips_divu(r[rs], r[rt])
+            elif fn == 17: hi = r[rs]
+            elif fn == 19: lo = r[rs]
+            elif fn == 13: raise MipsBreak((hex(pc), hex(w)))
             elif fn in (32,34):
                 result=signed(r[rs])+signed(r[rt])*(1 if fn==32 else -1)
                 assert -(1<<31)<=result<(1<<31),'retail signed arithmetic overflow'
@@ -317,6 +355,14 @@ def execute(ram, entry, args=(), *, stop_at=(), initial_regs=None, initial_cop_c
                 assert start+size<=len(ram)
                 ram[start:start+size]=bytes(size)
                 r[2]=r[4]
+            elif r[9] == 0x1B:
+                # BIOS A(1Bh) strlen(a0): the formatter's %s length (reached through the libc veneer 0x80072314).
+                start=r[4]&0x1FFFFF
+                r[2]=ram.index(0,start)-start
+            elif r[9] == 0x2E:
+                # BIOS A(2Eh) memchr(a0, a1, a2): the formatter's precision-limited %s scan (veneer 0x80072324).
+                start=r[4]&0x1FFFFF;count=min(r[6],len(ram)-start);at=bytes(ram[start:start+count]).find(bytes((r[5]&255,)))
+                r[2]=0 if at<0 else (r[4]+at)&0xFFFFFFFF
             elif r[9] == 0x30: bios_seed=r[4]
             elif r[9] == 0x2F:
                 bios_seed=(bios_seed*0x41C64E6D+0x3039)&0xFFFFFFFF
@@ -339,6 +385,7 @@ def execute(ram, entry, args=(), *, stop_at=(), initial_regs=None, initial_cop_c
         jump = step(pc)
         if jump is None: pc += 4
         else:
+            if visited_pcs is not None: visited_pcs.add(pc+4)
             assert step(pc+4) is None, 'branch in delay slot'
             pc = jump
     raise AssertionError('instruction budget')
