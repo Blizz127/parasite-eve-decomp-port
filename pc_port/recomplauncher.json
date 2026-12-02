@@ -10,8 +10,7 @@
   },
   "start": {
     "program": ["parasite-eve*", "parasite-eve", "parasite-eve-preview"],
-    "args": ["{game}"],
-    "env": { "PE_DISC2": "{input:disc2}" }
+    "env": { "PE_DISC": "{input:game}", "PE_DISC2": "{input:disc2}" }
   },
   "inputs": [
     {
@@ -22,10 +21,9 @@
       "formats": [{ "type": "file", "extensions": ["bin", "cue"] }]
     }
   ],
-  "saves": ["{local}/parasite-eve-port/memcard1.mcd"],
+  "saves": ["{data}/memcard1.mcd"],
   "folders": {
-    "saves": [{ "path": "{local}/parasite-eve-port" }],
-    "logs": [{ "path": "{home}/.local/state/parasite-eve-port/logs" }]
+    "saves": [{ "path": "{data}" }]
   },
   "settings": [
     {
