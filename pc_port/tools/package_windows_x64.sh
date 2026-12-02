@@ -15,6 +15,7 @@
 #   LICENSES/FidelityFX-FSR-LICENSE.txt   MIT, AMD (FSR 1 kernels are compiled in)
 #   LICENSES/SDL_GameControllerDB-LICENSE.txt
 #   build-info.json                       commit, time, exe sha256, no game data
+#   recomplauncher.json                   RecompLauncher setup file
 #
 # Mirrors pc_port/package_preview.sh (Linux) conventions: required explicit
 # PE_PREVIEW_DEV_MENU=1|0, git-ignored output dir, exact-file-list guard,
@@ -66,6 +67,8 @@ install -m 0644 "$ROOT/pc_port/third_party/SDL_GameControllerDB/gamecontrollerdb
 install -m 0644 "$ROOT/pc_port/third_party/SDL_GameControllerDB/LICENSE" "$STAGE/bin/gamecontrollerdb-LICENSE.txt"
 install -m 0644 "$ROOT/pc_port/third_party/SDL_GameControllerDB/LICENSE" "$STAGE/LICENSES/SDL_GameControllerDB-LICENSE.txt"
 install -m 0644 "$ROOT/pc_port/third_party/FidelityFX-FSR-LICENSE.txt" "$STAGE/LICENSES/FidelityFX-FSR-LICENSE.txt"
+# RecompLauncher setup file: lets the launcher check the disc, set it up and start the game.
+install -m 0644 "$ROOT/pc_port/recomplauncher.json" "$STAGE/recomplauncher.json"
 
 # --- launcher (CRLF) -------------------------------------------------------
 cat > "$STAGE/parasite-eve.cmd" <<'LAUNCHER'
@@ -82,6 +85,11 @@ if not defined DISC (
 if not defined DISC goto :nodisc
 if not exist "%DISC%" goto :nodisc
 if not defined PE_DEV_MENU set "PE_DEV_MENU=__DEV_MENU__"
+rem RecompLauncher sets RECOMPLAUNCHER_DATA: the memory card and the settings files
+rem go there (a PE_MEMCARD1 / PE_CONTROLS_CONFIG / PE_ENH_CONFIG you set still wins).
+if defined RECOMPLAUNCHER_DATA if not defined PE_MEMCARD1 set "PE_MEMCARD1=%RECOMPLAUNCHER_DATA%\memcard1.mcd"
+if defined RECOMPLAUNCHER_DATA if not defined PE_CONTROLS_CONFIG set "PE_CONTROLS_CONFIG=%RECOMPLAUNCHER_DATA%\controls.conf"
+if defined RECOMPLAUNCHER_DATA if not defined PE_ENH_CONFIG set "PE_ENH_CONFIG=%RECOMPLAUNCHER_DATA%\enhancements.conf"
 "%HERE%bin\parasite-eve-port.exe" --windowed --scale __SCALE__ --window-title "Parasite Eve" --disc-image "%DISC%" %*
 exit /b %ERRORLEVEL%
 :nodisc
@@ -196,7 +204,7 @@ grep -qF "set \"PE_DEV_MENU=$DEV_MENU\"" "$STAGE/parasite-eve.cmd" || die "launc
 mapfile -t files < <(cd "$WORK" && find "$NAME" -type f | LC_ALL=C sort)
 expected=("$NAME/LICENSES/FidelityFX-FSR-LICENSE.txt" "$NAME/LICENSES/SDL_GameControllerDB-LICENSE.txt"
           "$NAME/README-WINDOWS.txt" "$NAME/bin/gamecontrollerdb-LICENSE.txt" "$NAME/bin/gamecontrollerdb.txt"
-          "$NAME/bin/parasite-eve-port.exe" "$NAME/build-info.json" "$NAME/parasite-eve.cmd")
+          "$NAME/bin/parasite-eve-port.exe" "$NAME/build-info.json" "$NAME/parasite-eve.cmd" "$NAME/recomplauncher.json")
 [[ "${files[*]}" == "${expected[*]}" ]] || die "unexpected staged files: ${files[*]}"
 for f in "${files[@]}"; do
     case "${f,,}" in

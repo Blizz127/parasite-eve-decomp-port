@@ -9,6 +9,7 @@
 #   parasite-eve-day1-preview/README-PREVIEW.txt      controls + known limits
 #   parasite-eve-day1-preview/build-info.json         commit, time, sha256
 #   parasite-eve-day1-preview/bin/gamecontrollerdb.txt SDL_GameControllerDB (+ -LICENSE.txt)
+#   parasite-eve-day1-preview/recomplauncher.json     RecompLauncher setup file
 #
 # Usage:
 #   PE_BINARY=build/pcbuild-preview/parasite-eve-port ./pc_port/package_preview.sh
@@ -56,6 +57,8 @@ STAGE="$WORK/$NAME"
 mkdir -p "$STAGE/bin"
 
 install -m 0755 "$BINARY" "$STAGE/bin/parasite-eve-port"
+# RecompLauncher setup file: lets the launcher check the disc, set it up and start the game.
+install -m 0644 "$ROOT/pc_port/recomplauncher.json" "$STAGE/recomplauncher.json"
 strip --strip-unneeded "$STAGE/bin/parasite-eve-port" 2>/dev/null || true
 # SDL_GameControllerDB mappings (zlib), read by the SDL2 pad backend from the exe dir.
 install -m 0644 "$ROOT/pc_port/third_party/SDL_GameControllerDB/gamecontrollerdb.txt" "$STAGE/bin/gamecontrollerdb.txt"
@@ -68,9 +71,12 @@ cat > "$STAGE/parasite-eve-preview" <<'LAUNCHER'
 # Extra args are passed to the binary (e.g. --scale 4).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ $# -lt 1 || "$1" == "-h" || "$1" == "--help" ]]; then
+# Without a disc argument (none, or only --options), $PE_DISC names the disc.
+if [[ -n "${PE_DISC:-}" && ( $# -lt 1 || ( "$1" == --* && "$1" != --help ) ) ]]; then
+    set -- "$PE_DISC" "$@"
+elif [[ $# -lt 1 || "$1" == "-h" || "$1" == "--help" ]]; then
     echo "usage: $0 \"/path/to/Parasite Eve (USA) (Disc 1).bin\" [extra args]" >&2
-    echo "       see README-PREVIEW.txt for controls" >&2
+    echo "       or set \$PE_DISC to it; see README-PREVIEW.txt for controls" >&2
     exit 2
 fi
 DISC="$1"; shift
@@ -95,6 +101,24 @@ if [[ -z "${DISPLAY:-}" ]]; then
     echo "       on Wayland (KDE/GNOME/gamescope) XWayland provides DISPLAY." >&2
     exit 1
 fi
+# Disc 2 (optional, for the disc swap): $PE_DISC2, a .bin or its .cue.
+DISC2_ARGS=()
+if [[ -n "${PE_DISC2:-}" ]]; then
+    DISC2="$PE_DISC2"
+    if [[ "$DISC2" == *.cue || "$DISC2" == *.CUE ]]; then
+        bin2="$(sed -n 's/^[[:space:]]*FILE[[:space:]]*"\(.*\)".*/\1/p' "$DISC2" | head -n1)"
+        [[ -n "$bin2" ]] && DISC2="$(dirname "$DISC2")/$bin2"
+    fi
+    [[ -f "$DISC2" ]] || { echo "ERROR: disc 2 image not found: $DISC2" >&2; exit 1; }
+    DISC2_ARGS=(--disc2-image "$DISC2")
+fi
+# RecompLauncher sets RECOMPLAUNCHER_DATA: the memory card and the settings files
+# go there (a PE_MEMCARD1 / PE_CONTROLS_CONFIG / PE_ENH_CONFIG you set still wins).
+if [[ -n "${RECOMPLAUNCHER_DATA:-}" ]]; then
+    export PE_MEMCARD1="${PE_MEMCARD1:-$RECOMPLAUNCHER_DATA/memcard1.mcd}"
+    export PE_CONTROLS_CONFIG="${PE_CONTROLS_CONFIG:-$RECOMPLAUNCHER_DATA/controls.conf}"
+    export PE_ENH_CONFIG="${PE_ENH_CONFIG:-$RECOMPLAUNCHER_DATA/enhancements.conf}"
+fi
 cd "$HERE"
 SKIP=()
 [[ "${PE_SKIP_MOVIE:-__DEFAULT_SKIP__}" == 1 ]] && SKIP=(--skip-movie)
@@ -103,7 +127,7 @@ SKIP=()
 export PE_DEV_MENU="${PE_DEV_MENU:-__DEV_MENU__}"
 exec "$HERE/bin/parasite-eve-port" --windowed "${SKIP[@]}" --scale 3 \
     --window-title "Parasite Eve" \
-    --disc-image "$DISC" "$@"
+    --disc-image "$DISC" "${DISC2_ARGS[@]}" "$@"
 LAUNCHER
 chmod 0755 "$STAGE/parasite-eve-preview"
 
@@ -155,7 +179,7 @@ grep -qF "export PE_DEV_MENU=\"\${PE_DEV_MENU:-$DEV_MENU}\"" "$STAGE/parasite-ev
 grep -qF "\"dev_menu_default\": $DEV_MENU" "$STAGE/build-info.json" || die "build-info.json lacks dev_menu_default=$DEV_MENU"
 # Guard: only the expected payload files (incl. the SDL_GameControllerDB mapping + licence), no disc images, nothing from rom/.
 mapfile -t files < <(cd "$WORK" && find "$NAME" -type f | LC_ALL=C sort)
-expected=("$NAME/README-PREVIEW.txt" "$NAME/bin/gamecontrollerdb-LICENSE.txt" "$NAME/bin/gamecontrollerdb.txt" "$NAME/bin/parasite-eve-port" "$NAME/build-info.json" "$NAME/parasite-eve-preview")
+expected=("$NAME/README-PREVIEW.txt" "$NAME/bin/gamecontrollerdb-LICENSE.txt" "$NAME/bin/gamecontrollerdb.txt" "$NAME/bin/parasite-eve-port" "$NAME/build-info.json" "$NAME/parasite-eve-preview" "$NAME/recomplauncher.json")
 [[ "${files[*]}" == "${expected[*]}" ]] || die "unexpected staged files: ${files[*]}"
 for f in "${files[@]}"; do
     case "${f,,}" in
